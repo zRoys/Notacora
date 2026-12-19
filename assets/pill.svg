@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="780" height="88" viewBox="0 0 780 88">
+  <style>
+    .t { font-family: "Segoe UI", Inter, Helvetica, Arial, sans-serif; font-size: 15px; fill: #f2f2f2; }
+    .s { font-family: "Segoe UI Symbol", "Segoe UI", Helvetica, Arial, sans-serif; font-size: 16px; fill: #f2f2f2; }
+    .cap { font-family: "Segoe UI", Inter, Helvetica, Arial, sans-serif; font-size: 12px; fill: #8b9096; }
+  </style>
+  <!-- Grabando -->
+  <g transform="translate(0,6)">
+    <rect width="236" height="44" rx="22" fill="#1e1f22"/>
+    <circle cx="21" cy="22" r="7" fill="#ff4d4f">
+      <animate attributeName="fill" values="#ff4d4f;#8f2b2c;#ff4d4f" dur="1s" repeatCount="indefinite"/>
+    </circle>
+    <text class="t" x="38" y="27">Grabando · 12:34</text>
+    <text class="s" x="172" y="28">⏸</text>
+    <text class="s" x="202" y="28">⏹</text>
+    <text class="cap" x="118" y="70" text-anchor="middle">durante la reunión</text>
+  </g>
+  <!-- Procesando -->
+  <g transform="translate(272,6)">
+    <rect width="236" height="44" rx="22" fill="#1e1f22"/>
+    <circle cx="21" cy="22" r="7" fill="#f5a623"/>
+    <text class="t" x="38" y="27">Transcribiendo… 64 %</text>
+    <text class="cap" x="118" y="70" text-anchor="middle">al colgar</text>
+  </g>
+  <!-- Listo -->
+  <g transform="translate(544,6)">
+    <rect width="236" height="44" rx="22" fill="#1e1f22"/>
+    <circle cx="21" cy="22" r="7" fill="#34c759"/>
+    <text class="t" x="38" y="27">✓ Migración a Athena</text>
+    <text class="cap" x="118" y="70" text-anchor="middle">clic para abrir la nota</text>
+  </g>
+</svg>
