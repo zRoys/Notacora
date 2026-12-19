@@ -295,7 +295,16 @@ def cmd_uninstall(args) -> int:
     return 0
 
 
+def _utf8_output() -> None:
+    """En Windows, con la salida redirigida (archivo, CI) Python usa cp1252 y falla con "→", "·"…"""
+    for stream in (sys.stdout, sys.stderr):
+        enc = (getattr(stream, "encoding", "") or "").lower().replace("-", "")
+        if enc != "utf8" and hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
+
+
 def main() -> int:
+    _utf8_output()
     p = argparse.ArgumentParser(prog="escriba", description="Notas de reuniones 100 % locales")
     sub = p.add_subparsers(dest="cmd", required=True)
     for name, fn in (("analyze", cmd_analyze), ("setup", cmd_setup), ("run", cmd_run),

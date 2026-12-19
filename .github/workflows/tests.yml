@@ -9,8 +9,8 @@ jobs:
         python: ["3.10", "3.12"]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python }}
       - name: Linux audio libs
@@ -18,5 +18,6 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libpulse0
       - run: pip install -r requirements.txt pytest
       - run: python -m pytest -q tests
-      - name: Hardware analysis runs
-        run: python -m escriba analyze
+      - name: Hardware analysis runs (salida redirigida, como en un archivo)
+        shell: bash
+        run: python -m escriba analyze > analyze.txt && cat analyze.txt

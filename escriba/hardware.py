@@ -163,7 +163,7 @@ def _other_gpus() -> list[GPU]:
     elif IS_MAC:
         out = _run(["system_profiler", "SPDisplaysDataType"], timeout=30)
         names = [ln.split(":", 1)[1].strip() for ln in out.splitlines() if "Chipset Model" in ln]
-    skip = ("microsoft basic", "microsoft corporation", "remote display", "virtual", "parsec", "meta virtual", "citrix")
+    skip = ("microsoft basic", "microsoft corporation", "hyper-v", "remote display", "virtual", "parsec", "meta virtual", "citrix")
     return [GPU(n, _vendor(n), None, None, _is_integrated(n, _vendor(n)))
             for n in names if not any(s in n.lower() for s in skip)]
 
