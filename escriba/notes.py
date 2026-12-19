@@ -1,0 +1,93 @@
+"""Convierte las notas estructuradas en un .md (o .txt) y lo guarda."""
+from __future__ import annotations
+
+import datetime as dt
+import re
+from pathlib import Path
+
+HEADINGS = {
+    "es": {"summary": "Resumen", "decisions": "Decisiones", "actions": "Pendientes", "questions": "Preguntas abiertas",
+           "transcript": "Transcripción", "date": "Fecha", "duration": "Duración", "app": "App",
+           "people": "Participantes", "untitled": "Reunión", "due": "fecha"},
+    "en": {"summary": "Summary", "decisions": "Decisions", "actions": "Action items", "questions": "Open questions",
+           "transcript": "Transcript", "date": "Date", "duration": "Duration", "app": "App",
+           "people": "Participants", "untitled": "Meeting", "due": "due"},
+}
+
+
+def fmt_ts(sec: float) -> str:
+    sec = int(sec)
+    h, m, s = sec // 3600, sec % 3600 // 60, sec % 60
+    return f"{h:d}:{m:02d}:{s:02d}" if h else f"{m:02d}:{s:02d}"
+
+
+def safe_filename(title: str) -> str:
+    title = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", title).strip().strip(".")
+    return re.sub(r"\s+", " ", title)[:80]
+
+
+def fallback_title(segments: list[dict], lang: str) -> str:
+    """Si el LLM falla: primeras palabras con contenido de la reunión."""
+    words = " ".join(s["text"] for s in segments[:6]).split()
+    return " ".join(words[:7]).strip(" ,.") or HEADINGS.get(lang, HEADINGS["en"])["untitled"]
+
+
+def _action_line(a: dict, h: dict, md: bool) -> str:
+    owner = f"**{a['owner']}**: " if md and a["owner"] else (f"{a['owner']}: " if a["owner"] else "")
+    due = f" ({h['due']}: {a['due']})" if a["due"] else ""
+    return f"- [ ] {owner}{a['task']}{due}" if md else f"[ ] {owner}{a['task']}{due}"
+
+
+def render(notes: dict, segments: list[dict], meta: dict, lang: str, fmt: str = "md") -> str:
+    h = HEADINGS.get(lang, HEADINGS["en"])
+    md = fmt == "md"
+    start = dt.datetime.fromisoformat(meta["start"])
+    title = notes["title"]
+    props = [(h["date"], f"{start:%Y-%m-%d %H:%M}"), (h["duration"], fmt_ts(meta["duration"])), (h["app"], meta["app"])]
+    if notes.get("participants"):
+        props.append((h["people"], ", ".join(notes["participants"])))
+
+    L: list[str] = []
+    sec = (lambda t: L.extend([f"## {t}", ""])) if md else (lambda t: L.extend([t.upper(), "-" * len(t), ""]))
+    if md:
+        L += [f"# {title}", ""] + [f"- **{k}:** {v}" for k, v in props] + [""]
+    else:
+        L += [title, "=" * len(title), ""] + [f"{k}: {v}" for k, v in props] + [""]
+
+    if notes.get("summary") or notes.get("topics"):
+        sec(h["summary"])
+        if notes.get("summary"):
+            L += [notes["summary"], ""]
+        for t in notes.get("topics", []):
+            L += [f"### {t['heading']}" if md else f"{t['heading']}:"]
+            L += [f"- {p}" for p in t["points"]] + [""]
+    if notes.get("decisions"):
+        sec(h["decisions"])
+        L += [f"- {d}" for d in notes["decisions"]] + [""]
+    if notes.get("action_items"):
+        sec(h["actions"])
+        L += [_action_line(a, h, md) for a in notes["action_items"]] + [""]
+    if notes.get("open_questions"):
+        sec(h["questions"])
+        L += [f"- {q}" for q in notes["open_questions"]] + [""]
+
+    if md:  # transcripción plegable, como un "toggle"
+        L += ["---", "", f"<details>", f"<summary><b>{h['transcript']}</b></summary>", ""]
+        L += [f"**[{fmt_ts(s['start'])}] {s['who']}:** {s['text']}  " for s in segments]
+        L += ["", "</details>"]
+    else:
+        sec(h["transcript"])
+        L += [f"[{fmt_ts(s['start'])}] {s['who']}: {s['text']}" for s in segments]
+    return "\n".join(L) + "\n"
+
+
+def save(text: str, title: str, meta: dict, notes_dir: Path, fmt: str = "md") -> Path:
+    start = dt.datetime.fromisoformat(meta["start"])
+    ext = "txt" if fmt == "txt" else "md"
+    stem = f"{start:%Y-%m-%d %H%M} - {safe_filename(title) or 'Reunion'}"
+    notes_dir.mkdir(parents=True, exist_ok=True)
+    path, n = notes_dir / f"{stem}.{ext}", 2
+    while path.exists():
+        path, n = notes_dir / f"{stem} ({n}).{ext}", n + 1
+    path.write_text(text, encoding="utf-8")
+    return path

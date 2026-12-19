@@ -1,0 +1,42 @@
+[00:00] Otros: hola hola me escuchan
+[00:03] Yo: sí te escuchamos bien Laura buenos días
+[00:06] Otros: buenos días a todos bueno ya está Martín también conectado perfecto empezamos
+[00:12] Otros: eh la idea de hoy es revisar cómo vamos con la migración del data warehouse a AWS y definir lo del presupuesto para el siguiente trimestre
+[00:22] Yo: va yo empiezo con el avance técnico si quieren
+[00:25] Otros: dale adelante
+[00:27] Yo: bueno ya tenemos migradas las tablas de ventas y de inventario a S3 en formato parquet los jobs de glue están corriendo todas las noches y la última semana no ha fallado ninguno
+[00:41] Yo: lo que falta es la parte de clientes que es la más pesada son como 800 millones de registros y ahí sí tuvimos problemas de memoria en glue
+[00:52] Otros: y eso cómo lo están resolviendo
+[00:55] Yo: estamos probando particionar por país y por mes en lugar de hacer una carga completa con eso bajó el tiempo de cuatro horas a como cuarenta minutos en la prueba
+[01:07] Otros: ah excelente eso está muy bien
+[01:10] Otros: oye y lo de redchift ya decidimos si vamos a usar redchift o atena para las consultas de los analistas
+[01:17] Yo: esa es la parte que quería discutir hoy porque redshift nos sale como en dos mil quinientos dólares al mes con el cluster que cotizamos y atena sería por consulta
+[01:29] Otros: Martín tú hiciste el cálculo de atena no
+[01:32] Otros: sí yo lo calculé con el volumen de consultas que tenemos ahorita sale como en seiscientos a ochocientos dólares al mes pero depende mucho de que los analistas no hagan consultas sin filtros
+[01:45] Otros: eso es lo que me preocupa que alguien haga un select asterisco sobre la tabla de clientes y nos llegue una factura enorme
+[01:52] Yo: se pueden poner límites por grupo de trabajo en atena para que no escaneen más de cierta cantidad de datos por consulta
+[01:59] Otros: ah ok eso no lo sabía
+[02:02] Otros: entonces yo propongo que empecemos con atena con los límites configurados y si en tres meses vemos que no funciona evaluamos redshift
+[02:10] Otros: me parece bien a mí también
+[02:12] Yo: de acuerdo vamos con atena entonces
+[02:15] Otros: perfecto queda decidido atena con workgroups y límites de escaneo
+[02:20] Otros: bueno el otro tema es el presupuesto del trimestre nos aprobaron cuarenta mil dólares para el área de datos incluyendo capacitación
+[02:31] Otros: yo quisiera que una parte se fuera a certificaciones de AWS para el equipo sobre todo la de data engineer associate
+[02:38] Yo: sí eso estaría muy bien yo me quiero certificar este trimestre
+[02:42] Otros: cuánto cuesta cada examen
+[02:44] Otros: creo que son como ciento cincuenta dólares el examen más los cursos pero no estoy segura
+[02:50] Otros: Martín puedes cotizar los cursos y los exámenes para cinco personas
+[02:54] Otros: sí claro lo tengo para el viernes
+[02:57] Otros: perfecto
+[02:59] Otros: ah y otra cosa antes de que se me olvide el lunes viene la auditoría de seguridad y van a querer ver los permisos de IAM de los buckets
+[03:08] Yo: los permisos están más o menos ordenados pero hay dos buckets viejos que todavía tienen acceso público de lectura
+[03:15] Otros: uy eso hay que cerrarlo antes del lunes sí o sí
+[03:18] Yo: yo me encargo de quitar el acceso público y documentar las políticas de IAM antes del viernes
+[03:24] Otros: gracias eso es prioridad
+[03:27] Otros: oye y una pregunta van a necesitar más gente para la migración de clientes o con el equipo actual alcanza
+[03:33] Yo: honestamente no sé todavía depende de cómo salga la prueba de particionado si funciona con el equipo actual alcanza
+[03:41] Otros: ok lo vemos en la próxima reunión entonces
+[03:44] Otros: algo más
+[03:46] Otros: no por mi parte es todo
+[03:48] Otros: va entonces resumiendo atena con límites el lunes auditoría y nos vemos la próxima semana gracias a todos
+[03:55] Yo: gracias nos vemos

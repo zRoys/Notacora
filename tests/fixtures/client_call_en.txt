@@ -1,0 +1,22 @@
+[00:00] Others: hi everyone can you hear me okay
+[00:03] Me: yes loud and clear hi Priya hi Tom
+[00:06] Others: great thanks for making time so this is the check in on the onboarding portal for Northwind
+[00:13] Others: Tom from their side is here too
+[00:15] Others: hey all yeah so the main thing for us is the single sign on we really need it working with Okta before we roll out to the warehouses
+[00:24] Me: right so the Okta integration is about eighty percent done the remaining piece is the group mapping so warehouse managers get the right role
+[00:34] Others: when do you think that lands
+[00:37] Me: I can have it in staging by next Wednesday
+[00:41] Others: okay and the go live date we talked about was March third is that still realistic
+[00:47] Others: honestly it depends on the data import their employee file has about twelve thousand rows with a lot of duplicates
+[00:55] Others: yeah that's on us we'll clean it up Tom can you own that
+[00:59] Others: sure I'll send a cleaned file by Friday
+[01:03] Me: perfect if we get it Friday we can keep March third
+[01:07] Others: good so we keep March third as the target
+[01:10] Others: agreed
+[01:12] Others: one more thing pricing for the extra warehouses is that per site or per user
+[01:17] Me: I'm not sure for the new contract I'd have to check with our sales team
+[01:21] Others: okay let's park that and pick it up next week
+[01:24] Others: also we want the training sessions recorded Priya can you set up two sessions
+[01:29] Others: yes I'll schedule them for the week of February twentieth
+[01:33] Others: great I think that's it thanks everyone
+[01:36] Me: thanks talk soon

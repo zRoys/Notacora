@@ -1,0 +1,8 @@
+faster-whisper>=1.1
+soundcard>=0.4.3
+numpy
+psutil
+truststore
+pycaw; sys_platform == "win32"
+comtypes; sys_platform == "win32"
+zstandard; sys_platform == "linux"

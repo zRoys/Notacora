@@ -1,0 +1,8 @@
+{"lang": "es",
+ "decisions_any": [["atena", "athena"]],
+ "actions": [{"task": ["cotiz"], "owner": "martin", "due": "viernes"},
+             {"task": ["bucket", "public", "acceso"], "owner": "yo", "due": "viernes"}],
+ "questions_any": ["gente", "persona", "equipo actual", "recursos"],
+ "participants": ["laura", "martin"],
+ "text_any": ["40"],
+ "forbid_decision": "redshift"}

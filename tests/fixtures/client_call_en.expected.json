@@ -1,0 +1,8 @@
+{"lang": "en",
+ "decisions_any": [["march"]],
+ "actions": [{"task": ["okta", "group", "mapping", "staging", "sso", "sign"], "owner": "me", "due": "wednesday"},
+             {"task": ["file", "clean", "duplicat", "import"], "owner": "tom", "due": "friday"},
+             {"task": ["training", "session"], "owner": "priya", "due": "february"}],
+ "questions_any": ["pricing", "price", "per site", "per user"],
+ "participants": ["priya", "tom"],
+ "text_any": ["okta"]}
