@@ -1,6 +1,8 @@
 """Proceso residente: vigila el micrófono, graba las reuniones y lanza el worker.
 
-En reposo solo lee cada ~1.5 s qué apps usan el micrófono (unos 40-60 MB de RAM).
+Dos modos (`auto_detect` en config.json, o clic derecho en la píldora):
+- automático: cada ~1.5 s lee qué apps usan el micrófono y graba solo (unos 40-60 MB de RAM);
+- manual: no vigila nada; muestra un botón flotante "Grabar" y graba solo cuando lo pulsas.
 Los modelos se cargan en un proceso aparte (worker) que termina al acabar.
 """
 from __future__ import annotations
@@ -18,7 +20,7 @@ import tkinter as tk
 from pathlib import Path
 
 from . import config
-from .config import IS_MAC, IS_WIN, SESSIONS_DIR, get_logger
+from .config import CONFIG_PATH, IS_MAC, IS_WIN, SESSIONS_DIR, get_logger
 from .detect import meeting_app
 from .recorder import Recorder
 from .ui import Pill
@@ -51,7 +53,13 @@ class App:
         config.ensure_dirs(self.cfg)
         self.root = tk.Tk()
         self.root.withdraw()
-        self.pill = Pill(self.root, self.toggle_pause, self.manual_stop)
+        self.auto = bool(self.cfg.get("auto_detect", True))
+        self.auto_var = tk.BooleanVar(value=self.auto)
+        self.pill = Pill(self.root, self.toggle_pause, self.manual_stop, on_record=self.manual_start,
+                         menu={"auto_var": self.auto_var, "on_auto": self._menu_auto,
+                               "on_folder": lambda: open_file(self.cfg["notes_dir"]),
+                               "on_quit": self.quit, "can_quit": self._can_quit})
+        self._cfg_mtime = self._config_mtime()
         self.events: queue.Queue = queue.Queue()
         self.rec: Recorder | None = None
         self.session: Path | None = None
@@ -65,7 +73,8 @@ class App:
     # ---------------------------------------------------------- detección
     def poll(self):
         try:
-            self._poll_once()
+            if self.auto:  # en modo manual no se consulta el micrófono
+                self._poll_once()
         except Exception:  # noqa: BLE001
             log.exception("Error en la detección")
         self.root.after(int(self.cfg["poll_seconds"] * 1000), self.poll)
@@ -98,9 +107,73 @@ class App:
             self.pill.pulse()
         while not self.events.empty():
             self.events.get()()
+        self._watch_config()
         self.root.after(500, self.tick)
 
+    # -------------------------------------------------------------- modo
+    @staticmethod
+    def _config_mtime() -> float:
+        try:
+            return CONFIG_PATH.stat().st_mtime
+        except OSError:
+            return 0.0
+
+    def _watch_config(self):
+        """Aplica sin reiniciar un cambio de `auto_detect` hecho en config.json o con `escriba modo`."""
+        mtime = self._config_mtime()
+        if mtime == self._cfg_mtime:
+            return
+        self._cfg_mtime = mtime
+        try:
+            auto = bool(config.load().get("auto_detect", True))
+        except Exception:  # noqa: BLE001  (archivo a medio escribir: se reintenta en el próximo cambio)
+            return
+        if auto != self.auto:
+            self.set_auto(auto, persist=False)
+
+    def _menu_auto(self):
+        self.set_auto(self.auto_var.get())
+
+    def set_auto(self, auto: bool, persist: bool = True):
+        self.auto = auto
+        self.auto_var.set(auto)
+        self.active_since = self.inactive_since = None
+        self.suppressed = False
+        self.cfg["auto_detect"] = auto
+        if persist:
+            disk = config.load()
+            disk["auto_detect"] = auto
+            config.save(disk)
+            self._cfg_mtime = self._config_mtime()
+        log.info("Modo %s", "automático" if auto else "manual")
+        if self.rec is None and self.pill.state in ("idle", "hidden"):
+            if auto:
+                self._flash("done", "Detección automática: sí", ms=2500)
+            else:
+                self.rest()
+
+    def rest(self):
+        """Píldora en reposo: botón "Grabar" en modo manual, oculta en automático."""
+        if self.rec is not None or self.pill.state == "processing":
+            return
+        if self.auto:
+            self.pill.hide()
+        else:
+            self.pill.show("idle")
+
+    def _can_quit(self) -> bool:
+        return self.rec is None and self.processing == 0
+
+    def quit(self):
+        if self._can_quit():
+            log.info("Escriba cerrado desde el menú")
+            self.root.quit()
+
     # ------------------------------------------------------------ sesión
+    def manual_start(self):
+        if self.rec is None:
+            self.start("Manual")
+
     def start(self, app: str):
         self.started_at = dt.datetime.now()
         self.session = SESSIONS_DIR / self.started_at.strftime("%Y%m%d-%H%M%S")
@@ -108,7 +181,7 @@ class App:
         self.app_name = app
         self.rec = Recorder(self.session)
         self.rec.start()
-        log.info("Reunión detectada en %s: grabando en %s", app, self.session)
+        log.info("Grabando (%s) en %s", app, self.session)
         self.pill.show("recording", "Grabando · 00:00")
 
     def toggle_pause(self):
@@ -161,7 +234,7 @@ class App:
         self.events.put(lambda: self._worker_done(result))
 
     def _progress(self, msg: dict):
-        if self.rec is not None or self.pill.state != "processing":
+        if self.rec is not None or self.pill.state != "processing" or self.processing > 1:
             return
         if msg["progress"] == "transcribe":
             self.pill.set_text(f"Transcribiendo… {msg.get('pct', 0)} %")
@@ -170,7 +243,7 @@ class App:
 
     def _flash(self, state: str, text: str, click=None, ms: int = 6000):
         self.pill.show(state, text, click)
-        self.root.after(ms, lambda: self.pill.state == state and self.pill.hide())
+        self.root.after(ms, lambda: self.pill.state == state and self.rest())
 
     def _worker_done(self, result: dict):
         self.processing -= 1
@@ -186,7 +259,11 @@ class App:
             self._flash("error", reason if len(reason) <= 27 else reason[:26] + "…")
 
     def run(self):
-        log.info("Escriba iniciado. Vigilando: %s", ", ".join(self.cfg["apps"]))
+        if self.auto:
+            log.info("Escriba iniciado (automático). Vigilando: %s", ", ".join(self.cfg["apps"]))
+        else:
+            log.info("Escriba iniciado (manual): graba solo con el botón")
+            self.root.after(300, self.rest)
         self.root.after(500, self.poll)
         self.root.after(500, self.tick)
         self.root.mainloop()

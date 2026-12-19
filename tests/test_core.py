@@ -90,3 +90,15 @@ def test_render_markdown_notion_style(tmp_path):
     p = notes.save(md, 'Migración: "AWS"?', meta, tmp_path)
     assert p.name == "2026-12-18 1030 - Migración AWS.md"
     assert notes.save(md, 'Migración: "AWS"?', meta, tmp_path).name.endswith("(2).md")
+
+
+def test_auto_detect_default_and_mode_command(capsys):
+    import argparse
+    from escriba import config
+    from escriba.__main__ import cmd_mode
+    assert config.load()["auto_detect"] is True
+    cmd_mode(argparse.Namespace(mode="manual"))
+    assert config.load()["auto_detect"] is False
+    assert "manual" in capsys.readouterr().out
+    cmd_mode(argparse.Namespace(mode="auto"))
+    assert config.load()["auto_detect"] is True

@@ -90,6 +90,7 @@ DEFAULTS: dict = {
     "user_name": "",
     "notes_dir": str(documents_dir() / "Reuniones"),
     "format": "md",
+    "auto_detect": True,  # False = no vigilar el micrófono; grabar solo con el botón "Grabar"
     "apps": _APPS,
     "browser_apps": {"Navegador (Meet / Teams web)": _BROWSERS},
     "detect_browsers": False,

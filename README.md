@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <img src="assets/pill.svg" alt="Píldora flotante: grabando, transcribiendo y nota lista" width="780">
+  <img src="assets/pill.svg" alt="Píldora flotante: botón Grabar, grabando, transcribiendo y nota lista" width="932">
 </p>
 
 <p align="center">
@@ -35,7 +35,7 @@
 
 | | |
 |---|---|
-| 🎙️ **Arranca solo** | Detecta cuándo Teams, Zoom, Webex, Slack o Discord abren el micrófono y empieza a grabar a los ~3 s. |
+| 🎙️ **Arranca solo… o cuando tú digas** | **Automático:** detecta cuándo Teams, Zoom, Webex, Slack o Discord abren el micrófono y graba a los ~3 s. **Manual:** no vigila nada y graba solo cuando pulsas el botón flotante **● Grabar**. |
 | 🔒 **100 % local** | El audio y el texto nunca salen de tu equipo. Whisper transcribe y Ollama redacta, ambos en tu PC. |
 | 🧠 **Notas que sirven** | Título automático, resumen por temas, **decisiones**, **pendientes con responsable y fecha**, preguntas abiertas y participantes. |
 | 💻 **Hecho para equipos modestos** | El instalador analiza tu hardware, elige los modelos y **mide la velocidad real** de tu equipo. Funciona sin GPU (p. ej. un i5 con 8-16 GB). |
@@ -182,12 +182,15 @@ Se revisó el avance de la migración a AWS y se eligió Athena con límites de 
 
 ## 🖱️ Uso diario
 
-- **No tienes que hacer nada**: entra a la reunión y aparece la píldora.
+- **Modo automático** (por defecto): no tienes que hacer nada; entra a la reunión y aparece la píldora.
+- **Modo manual**: Escriba no vigila el micrófono. Queda un botón flotante **● Grabar**; púlsalo para empezar y **⏹** para terminar.
+- **Clic derecho** en la píldora (o Ctrl+clic): activar o desactivar la *detección automática*, abrir la carpeta de notas o salir. En modo automático la píldora solo aparece durante la grabación; si no la ves, usa `python -m escriba modo manual`.
 - **⏸** pausa / **▶** reanuda · **⏹** detiene (no vuelve a grabar hasta que acabe esa reunión). La píldora se puede arrastrar.
 - Al colgar muestra el progreso y luego **"✓ título"**: haz clic para abrir la nota.
 - Las notas quedan en `Documentos/Reuniones` (la carpeta Documentos real, también si está en OneDrive).
 
 ```
+python -m escriba modo        # ver el modo actual · `modo manual` / `modo auto` para cambiarlo
 python -m escriba test        # diagnóstico: audio, detección y modelos
 python -m escriba uninstall   # quita el arranque automático (y, si quieres, los datos)
 ```
@@ -200,6 +203,7 @@ python -m escriba uninstall   # quita el arranque automático (y, si quieres, lo
 | Clave | Para qué |
 |---|---|
 | `user_name` | tu nombre en las notas, en lugar de "Yo" |
+| `auto_detect` | `true` = detectar reuniones solo · `false` = modo manual, solo con el botón **● Grabar** (se aplica sin reiniciar) |
 | `notes_dir`, `format` | dónde y en qué formato (`md` / `txt`) se guardan las notas |
 | `apps`, `detect_browsers` | qué apps cuentan como reunión; el navegador (Meet/Teams web) es opcional |
 | `start_after_seconds`, `stop_after_seconds` | cuánto esperar para empezar y para terminar |

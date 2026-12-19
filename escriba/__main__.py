@@ -194,6 +194,9 @@ def cmd_setup(args) -> int:
     step(2, total, "Preferencias")
     cfg["user_name"] = ask_text("  Tu nombre (aparece en las notas en lugar de \"Yo\", opcional):", cfg.get("user_name") or "", args.yes)
     cfg["notes_dir"] = ask_text("  Carpeta para las notas:", cfg["notes_dir"], args.yes)
+    say("  Modo automático: graba solo al detectar una reunión. Modo manual: no vigila nada y")
+    say("  muestra un botón flotante «Grabar». Se puede cambiar luego (clic derecho en la píldora).")
+    cfg["auto_detect"] = ask("  ¿Detectar las reuniones automáticamente?", cfg.get("auto_detect", True), args.yes)
     if IS_LINUX:
         say("  En Linux Teams suele usarse desde el navegador.")
         cfg["detect_browsers"] = ask("  ¿Grabar también cuando el navegador use el micrófono (Meet/Teams web)?", True, args.yes)
@@ -267,7 +270,7 @@ def cmd_test(args) -> int:
     except Exception as e:  # noqa: BLE001
         ok = False
         say(f"  FALLO: {e}")
-    say("Detección")
+    say("Detección" + ("" if cfg.get("auto_detect", True) else "  (modo manual: desactivada, se graba con el botón)"))
     say(f"  Usan el micrófono ahora: {apps_using_mic() or 'ninguna'}")
     say(f"  Reunión detectada      : {meeting_app(cfg) or 'no'}")
     say("Modelos")
@@ -295,6 +298,20 @@ def cmd_uninstall(args) -> int:
     return 0
 
 
+def cmd_mode(args) -> int:
+    cfg = config.load()
+    if args.mode:
+        cfg["auto_detect"] = args.mode == "auto"
+        config.save(cfg)  # si Escriba está corriendo, aplica el cambio en ~1 s
+    auto = cfg.get("auto_detect", True)
+    say(f"Modo: {'automático' if auto else 'manual'} — " +
+        ("graba solo al detectar una reunión." if auto else
+         "no vigila el micrófono; graba solo con el botón flotante «Grabar»."))
+    if not args.mode:
+        say("Cambiar: python -m escriba modo auto | manual   (o clic derecho en la píldora)")
+    return 0
+
+
 def _utf8_output() -> None:
     """En Windows, con la salida redirigida (archivo, CI) Python usa cp1252 y falla con "→", "·"…"""
     for stream in (sys.stdout, sys.stderr):
@@ -308,7 +325,7 @@ def main() -> int:
     p = argparse.ArgumentParser(prog="escriba", description="Notas de reuniones 100 % locales")
     sub = p.add_subparsers(dest="cmd", required=True)
     for name, fn in (("analyze", cmd_analyze), ("setup", cmd_setup), ("run", cmd_run),
-                     ("test", cmd_test), ("uninstall", cmd_uninstall)):
+                     ("test", cmd_test), ("uninstall", cmd_uninstall), ("modo", cmd_mode)):
         sp = sub.add_parser(name)
         sp.set_defaults(fn=fn)
         if name in ("analyze", "setup"):
@@ -316,6 +333,9 @@ def main() -> int:
             sp.add_argument("--cpu-only", action="store_true", help="no usar la GPU aunque exista")
         if name in ("setup", "uninstall"):
             sp.add_argument("-y", "--yes", action="store_true", help="aceptar las opciones por defecto")
+        if name == "modo":
+            sp.add_argument("mode", nargs="?", choices=["auto", "manual"],
+                            help="auto = detectar reuniones; manual = solo con el botón Grabar")
         if name == "setup":
             sp.add_argument("--max-minutes", type=float, default=30,
                             help="si 1 h de reunión tardaría más que esto, baja a un perfil más ligero")
