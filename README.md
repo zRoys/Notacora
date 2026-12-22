@@ -38,7 +38,7 @@
 | 🎙️ **Arranca solo… o cuando tú digas** | **Automático:** detecta cuándo Teams, Zoom, Webex, Slack o Discord abren el micrófono y graba a los ~3 s. **Manual:** no vigila nada y graba solo cuando pulsas el botón flotante **● Grabar**. |
 | 🔒 **100 % local** | El audio y el texto nunca salen de tu equipo. Whisper transcribe y Ollama redacta, ambos en tu PC. |
 | 🧠 **Notas que sirven** | Título automático, resumen por temas, **decisiones**, **pendientes con responsable y fecha**, preguntas abiertas y participantes. |
-| 💻 **Hecho para equipos modestos** | El instalador analiza tu hardware, elige los modelos y **mide la velocidad real** de tu equipo. Funciona sin GPU (p. ej. un i5 con 8-16 GB). |
+| 💻 **Hecho para equipos modestos** | El instalador analiza tu hardware y **elige los modelos según tus especificaciones**. Funciona sin GPU (p. ej. un i5 con 8-16 GB). |
 | 🪶 **No estorba** | Esperando ocupa ~50 MB de RAM. Los modelos solo se cargan al procesar y se liberan al terminar. |
 | 👥 **Sabe quién habló** | Graba tu micrófono ("Yo") y el audio del sistema ("Otros") por separado, y elimina el eco si no usas audífonos. |
 
@@ -67,21 +67,18 @@ cd NotesMeeting
 <summary><b>¿Qué hace el instalador, paso a paso?</b></summary>
 
 ```
-[1/7] Analizando el equipo…
+[1/6] Analizando el equipo…
   CPU     : Intel Core i5-11400F · 6 núcleos / 12 hilos · AVX2: sí
   RAM     : 15.9 GB
   GPU     : ninguna dedicada
 Perfil recomendado: cpu-equilibrado — CPU · 12-16 GB de RAM
   Transcripción : Whisper large-v3-turbo en CPU (int8)
   Notas (LLM)   : gemma3:4b  (respaldo: qwen3.5:2b)
-[2/7] Preferencias            → tu nombre y carpeta de notas
-[3/7] Dependencias de Python  → CUDA solo si hay GPU NVIDIA
-[4/7] Motor del LLM (Ollama)  → reutiliza el tuyo o instala uno portátil
-[5/7] Descargando modelos
-[6/7] Midiendo la velocidad real de este equipo…
-  Whisper: 0.22× tiempo real · LLM: 129 tok/s lectura, 14.4 tok/s escritura
-  → 1 h de reunión tardaría ~18 min en procesarse
-[7/7] Arranque automático
+[2/6] Preferencias            → tu nombre y carpeta de notas
+[3/6] Dependencias de Python  → CUDA solo si hay GPU NVIDIA
+[4/6] Motor del LLM (Ollama)  → reutiliza el tuyo o instala uno portátil
+[5/6] Descargando modelos
+[6/6] Arranque automático
 ```
 
 1. **Analiza** CPU, núcleos, AVX2/AVX-512, RAM, GPU (NVIDIA/AMD/Intel, dedicada o integrada) y disco.
@@ -89,8 +86,9 @@ Perfil recomendado: cpu-equilibrado — CPU · 12-16 GB de RAM
 3. Instala las librerías CUDA (~1 GB) **solo** si hay GPU NVIDIA.
 4. **Ollama portátil**: si no tienes Ollama, descarga una copia dentro de la carpeta de Escriba. No necesita instalador ni permisos de administrador, y no deja servicios corriendo: solo se enciende al procesar.
 5. Descarga Whisper, el LLM y un modelo de respaldo más pequeño para cuando falte RAM.
-6. **Mide** la velocidad real; si 1 h de reunión tardaría más de 30 min, baja solo a un perfil más ligero.
-7. Activa el arranque automático y deja Escriba corriendo.
+6. Activa el arranque automático y deja Escriba corriendo.
+
+Opcional: con `--benchmark` también **mide** la velocidad real y, si 1 h de reunión tardaría más de 30 min, baja a un perfil más ligero. Cierra antes otras apps: con poca RAM libre la medida no es fiable.
 
 ```
 python -m escriba analyze      # solo ver el diagnóstico y el perfil recomendado
@@ -129,7 +127,7 @@ flowchart LR
 | `gpu-basico` | NVIDIA 4-6 GB | large-v3-turbo (GPU) | gemma3:4b (qwen3.5:2b) | ~3 min |
 | `gpu` | NVIDIA 8 GB+ | large-v3-turbo (GPU) | gemma3:4b (qwen3.5:2b) | ~1 min |
 
-<sub>* `cpu-equilibrado` está medido de punta a punta en un Core i5-11400F (6 núcleos) sin GPU. Los demás se estimaron con las velocidades medidas de cada modelo en ese equipo y en una RTX 4070. El instalador mide tu equipo y ajusta el perfil. ** Con menos de ~6 núcleos se usa `small`.</sub>
+<sub>* `cpu-equilibrado` está medido de punta a punta en un Core i5-11400F (6 núcleos) sin GPU. Los demás se estimaron con las velocidades medidas de cada modelo en ese equipo y en una RTX 4070. Con `--benchmark` el instalador mide tu equipo y ajusta el perfil. ** Con menos de ~6 núcleos se usa `small`.</sub>
 
 <details>
 <summary><b>🏆 Cómo se eligieron los modelos (benchmark)</b></summary>
@@ -187,7 +185,9 @@ Se revisó el avance de la migración a AWS y se eligió Athena con límites de 
 - **Clic derecho** en la píldora (o Ctrl+clic): activar o desactivar la *detección automática*, abrir la carpeta de notas o salir. En modo automático la píldora solo aparece durante la grabación; si no la ves, usa `python -m escriba modo manual`.
 - **⏸** pausa / **▶** reanuda · **⏹** detiene (no vuelve a grabar hasta que acabe esa reunión). La píldora se puede arrastrar.
 - Al colgar muestra el progreso y luego **"✓ título"**: haz clic para abrir la nota.
-- Las notas quedan en `Documentos/Reuniones` (la carpeta Documentos real, también si está en OneDrive).
+- Las notas quedan en `Documentos/Reuniones`. Si Documentos se sincroniza con la nube (p. ej. OneDrive), se usa `Reuniones` en tu carpeta de usuario para que no salgan de tu equipo.
+- Si falla una pista de audio, la píldora avisa: **⚠ Sin tu voz** (micrófono) o **⚠ Solo tu voz** (audio del sistema).
+- Si Escriba se cierra de golpe o falla el procesamiento, la reunión se recupera al volver a abrirlo (hasta 3 intentos).
 
 ```
 python -m escriba modo        # ver el modo actual · `modo manual` / `modo auto` para cambiarlo
@@ -213,7 +213,7 @@ python -m escriba uninstall   # quita el arranque automático (y, si quieres, lo
 
 ## 🔐 Privacidad y aviso legal
 
-Todo se procesa en tu equipo y nada se envía a internet. Solo se descargan los modelos durante la instalación.
+Todo se procesa en tu equipo y nada se envía a internet (si eliges una carpeta de notas sincronizada, como OneDrive, ese servicio sí las subirá). Solo se descargan los modelos durante la instalación.
 **Grabar una reunión puede requerir el consentimiento de los participantes** según tu país y tu empresa: avisa antes de grabar.
 
 ## 🛠️ Desarrollo

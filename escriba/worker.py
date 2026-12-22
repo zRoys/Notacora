@@ -13,7 +13,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import config, llm, notes
+from . import config, llm, notes, sessions
 from .config import DATA_DIR, get_logger
 from .transcribe import drop_echo, load_pcm, transcribe
 
@@ -62,12 +62,19 @@ def write_notes(cfg: dict, lines: list[str], lang: str, meta: dict) -> tuple[dic
     return llm.empty_notes(), {}
 
 
+def _finish(session: Path, cfg: dict) -> None:
+    """Marca la sesión como terminada (para no reprocesarla) y borra el audio si no se conserva."""
+    sessions.mark_done(session)
+    if not cfg.get("keep_audio"):
+        shutil.rmtree(session, ignore_errors=True)
+
+
 def process(session: Path) -> dict:
     cfg = config.load()
-    meta = json.loads((session / "meta.json").read_text(encoding="utf-8"))
+    meta = sessions.begin_processing(session)
     if meta["duration"] < cfg["min_meeting_seconds"]:
         shutil.rmtree(session, ignore_errors=True)
-        return {"ok": False, "reason": "Reunión muy corta; descartada"}
+        return {"ok": False, "discarded": True, "reason": "Reunión muy corta; descartada"}
 
     emit(progress="transcribe", pct=0)
     tracks = [("others", load_pcm(session / "system.pcm")), ("me", load_pcm(session / "mic.pcm"))]
@@ -82,9 +89,8 @@ def process(session: Path) -> dict:
     segments = drop_echo(segments, me, others)
     log.info("Transcripción: %d segmentos, idioma %s, %s", len(segments), lang, wmetrics)
     if not segments:
-        if not cfg.get("keep_audio"):
-            shutil.rmtree(session, ignore_errors=True)
-        return {"ok": False, "reason": "No se detectó voz"}
+        _finish(session, cfg)
+        return {"ok": False, "discarded": True, "reason": "No se detectó voz"}
 
     emit(progress="notes")
     lines = [f"[{notes.fmt_ts(s['start'])}] {s['who']}: {s['text']}" for s in segments]
@@ -98,8 +104,7 @@ def process(session: Path) -> dict:
     with open(DATA_DIR / "metrics.jsonl", "a", encoding="utf-8") as f:  # para ajustar el perfil con datos reales
         f.write(json.dumps({"time": time.strftime("%Y-%m-%dT%H:%M:%S"), "duration": meta["duration"],
                             "whisper": wmetrics, "llm": lmetrics}) + "\n")
-    if not cfg.get("keep_audio"):
-        shutil.rmtree(session, ignore_errors=True)
+    _finish(session, cfg)
     return {"ok": True, "path": str(path), "title": data["title"]}
 
 

@@ -19,8 +19,8 @@ import time
 import tkinter as tk
 from pathlib import Path
 
-from . import config
-from .config import CONFIG_PATH, IS_MAC, IS_WIN, SESSIONS_DIR, get_logger
+from . import config, sessions
+from .config import CONFIG_PATH, IS_MAC, IS_WIN, SAMPLE_RATE, SESSIONS_DIR, get_logger
 from .detect import meeting_app
 from .recorder import Recorder
 from .ui import Pill
@@ -69,6 +69,7 @@ class App:
         self.inactive_since: float | None = None
         self.suppressed = False  # detenida a mano: no regrabar hasta que acabe esa reunión
         self.processing = 0
+        self._worker_lock = threading.Lock()  # un solo worker a la vez: los modelos ocupan mucha RAM
 
     # ---------------------------------------------------------- detección
     def poll(self):
@@ -97,13 +98,17 @@ class App:
 
     def tick(self):
         if self.rec is not None and all(t.error for t in self.rec.tracks):
-            log.error("Ninguna pista de audio pudo grabar; se cancela la sesión")
-            self.rec.stop()
-            self.rec, self.session, self.suppressed = None, None, True
-            self._flash("error", "No se pudo grabar el audio")
+            self.suppressed = True
+            if max(t.written for t in self.rec.tracks) >= self.cfg["min_meeting_seconds"] * SAMPLE_RATE:
+                log.error("Se perdieron las dos pistas de audio; se procesa lo grabado hasta ahora")
+                self.stop()
+            else:
+                log.error("Ninguna pista de audio pudo grabar; se cancela la sesión")
+                self.rec.stop()
+                self.rec, self.session = None, None
+                self._flash("error", "No se pudo grabar el audio")
         if self.rec is not None:
-            label = "En pausa" if self.rec.paused else "Grabando"
-            self.pill.set_text(f"{label} · {fmt(self.rec.elapsed())}")
+            self.pill.set_text(self._rec_text())
             self.pill.pulse()
         while not self.events.empty():
             self.events.get()()
@@ -176,13 +181,27 @@ class App:
 
     def start(self, app: str):
         self.started_at = dt.datetime.now()
-        self.session = SESSIONS_DIR / self.started_at.strftime("%Y%m%d-%H%M%S")
+        self.session = SESSIONS_DIR / self.started_at.strftime(sessions.ID_FORMAT)
         self.session.mkdir(parents=True, exist_ok=True)
         self.app_name = app
+        # Se guarda ya: si la app se cierra de golpe, la reunión se recupera al volver a abrirla.
+        sessions.write_meta(self.session, {"app": app, "start": self.started_at.isoformat(timespec="seconds"),
+                                           "status": "recording"})
         self.rec = Recorder(self.session)
         self.rec.start()
         log.info("Grabando (%s) en %s", app, self.session)
         self.pill.show("recording", "Grabando · 00:00")
+
+    def _rec_text(self) -> str:
+        """Texto de la píldora; avisa si falló una de las dos pistas."""
+        failed = {t.label for t in self.rec.tracks if t.error}
+        if "me" in failed:
+            label = "⚠ Sin tu voz"
+        elif "others" in failed:
+            label = "⚠ Solo tu voz"
+        else:
+            label = "En pausa" if self.rec.paused else "Grabando"
+        return f"{label} · {fmt(self.rec.elapsed())}"
 
     def toggle_pause(self):
         if self.rec is None:
@@ -204,15 +223,30 @@ class App:
         self.rec, self.session, self.inactive_since = None, None, None
         duration = rec.stop()
         meta = {"app": self.app_name, "start": self.started_at.isoformat(timespec="seconds"),
-                "duration": round(duration, 1)}
-        (session / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+                "duration": round(duration, 1), "status": "pending"}
+        sessions.write_meta(session, meta)
         log.info("Reunión terminada (%s s). Procesando…", meta["duration"])
         self.pill.show("processing", "Preparando…")
         self.processing += 1
         threading.Thread(target=self._run_worker, args=(session,), daemon=True).start()
 
     # ------------------------------------------------------------ worker
-    def _run_worker(self, session: Path):
+    def recover(self):
+        """Procesa en segundo plano las reuniones que quedaron a medias (cierre inesperado o fallo)."""
+        todo = sessions.pending(SESSIONS_DIR, bool(self.cfg.get("keep_audio")))
+        if not todo:
+            return
+        log.info("Recuperando %d reunión(es) sin terminar", len(todo))
+        self.processing += len(todo)
+        threading.Thread(target=lambda: [self._run_worker(s, quiet=True) for s in todo], daemon=True).start()
+
+    def _run_worker(self, session: Path, quiet: bool = False):
+        """`quiet`: recuperación; no ocupa la píldora mientras procesa, solo avisa al terminar."""
+        with self._worker_lock:
+            result = self._work(session, quiet)
+        self.events.put(lambda: self._worker_done(result, quiet))
+
+    def _work(self, session: Path, quiet: bool) -> dict:
         result = {"ok": False, "reason": "el procesamiento terminó sin resultado"}
         try:
             proc = subprocess.Popen([console_python(), "-m", "escriba.worker", str(session)],
@@ -224,17 +258,18 @@ class App:
                 except json.JSONDecodeError:
                     continue
                 if "progress" in msg:
-                    self.events.put(lambda m=msg: self._progress(m))
+                    if not quiet:
+                        self.events.put(lambda m=msg: self._progress(m))
                 elif "ok" in msg:
                     result = msg
             proc.wait()
         except Exception as e:  # noqa: BLE001
             log.exception("No se pudo ejecutar el worker")
             result = {"ok": False, "reason": str(e)}
-        self.events.put(lambda: self._worker_done(result))
+        return result
 
     def _progress(self, msg: dict):
-        if self.rec is not None or self.pill.state != "processing" or self.processing > 1:
+        if self.rec is not None or self.pill.state != "processing":
             return
         if msg["progress"] == "transcribe":
             self.pill.set_text(f"Transcribiendo… {msg.get('pct', 0)} %")
@@ -245,10 +280,12 @@ class App:
         self.pill.show(state, text, click)
         self.root.after(ms, lambda: self.pill.state == state and self.rest())
 
-    def _worker_done(self, result: dict):
+    def _worker_done(self, result: dict, quiet: bool = False):
         self.processing -= 1
         log.info("Resultado: %s", result)
         if self.rec is not None:  # ya empezó otra reunión: no tapar su píldora
+            return
+        if quiet and (result.get("discarded") or self.pill.state == "processing"):
             return
         if result.get("ok"):
             title, path = result["title"], result["path"]
@@ -264,6 +301,7 @@ class App:
         else:
             log.info("Escriba iniciado (manual): graba solo con el botón")
             self.root.after(300, self.rest)
+        self.recover()  # antes de poder grabar: aquí ninguna sesión está en curso
         self.root.after(500, self.poll)
         self.root.after(500, self.tick)
         self.root.mainloop()

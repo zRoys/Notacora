@@ -60,6 +60,25 @@ def documents_dir() -> Path:
     return Path.home() / "Documents"
 
 
+_CLOUD_FOLDERS = ("onedrive", "dropbox", "google drive", "googledrive", "icloud")
+
+
+def is_cloud_path(path) -> bool:
+    """¿La carpeta está dentro de una que se sincroniza con la nube (OneDrive, Dropbox…)?"""
+    text = str(path).replace("\\", "/").rstrip("/").lower() + "/"
+    for var in ("OneDrive", "OneDriveConsumer", "OneDriveCommercial"):
+        root = os.environ.get(var, "").replace("\\", "/").rstrip("/").lower()
+        if root and text.startswith(root + "/"):
+            return True
+    return any(part.startswith(_CLOUD_FOLDERS) for part in text.split("/"))
+
+
+def default_notes_dir() -> Path:
+    """Documentos/Reuniones; si Documentos se sincroniza con la nube, ~/Reuniones (solo en este equipo)."""
+    docs = documents_dir()
+    return (Path.home() if is_cloud_path(docs) else docs) / "Reuniones"
+
+
 DATA_DIR = Path(os.environ.get("ESCRIBA_HOME") or _default_data_dir())
 CONFIG_PATH = DATA_DIR / "config.json"
 SESSIONS_DIR = DATA_DIR / "sessions"
@@ -88,7 +107,7 @@ else:
 DEFAULTS: dict = {
     "version": 1,
     "user_name": "",
-    "notes_dir": str(documents_dir() / "Reuniones"),
+    "notes_dir": str(default_notes_dir()),
     "format": "md",
     "auto_detect": True,  # False = no vigilar el micrófono; grabar solo con el botón "Grabar"
     "apps": _APPS,

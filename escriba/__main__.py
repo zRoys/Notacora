@@ -171,11 +171,11 @@ def _download_whisper(wcfg: dict) -> None:
 
 
 def cmd_setup(args) -> int:
-    from . import autostart, benchmark
+    from . import autostart
     from .hardware import analyze
     from .profiles import choose, step_down
 
-    total = 7
+    total = 7 if args.benchmark else 6
     say("Escriba · notas de reuniones 100 % locales\n")
     step(1, total, "Analizando el equipo…")
     hw = analyze()
@@ -193,7 +193,13 @@ def cmd_setup(args) -> int:
     cfg = config.load()
     step(2, total, "Preferencias")
     cfg["user_name"] = ask_text("  Tu nombre (aparece en las notas en lugar de \"Yo\", opcional):", cfg.get("user_name") or "", args.yes)
+    if config.is_cloud_path(cfg["notes_dir"]):
+        say(f"  La carpeta {cfg['notes_dir']} se sincroniza con la nube.")
+        cfg["notes_dir"] = str(config.default_notes_dir())
+        say("  Se propone una que solo está en este equipo (las notas existentes no se mueven).")
     cfg["notes_dir"] = ask_text("  Carpeta para las notas:", cfg["notes_dir"], args.yes)
+    if config.is_cloud_path(cfg["notes_dir"]):
+        say("  Aviso: esa carpeta se sincroniza con la nube; las notas saldrán de este equipo.")
     say("  Modo automático: graba solo al detectar una reunión. Modo manual: no vigila nada y")
     say("  muestra un botón flotante «Grabar». Se puede cambiar luego (clic derecho en la píldora).")
     cfg["auto_detect"] = ask("  ¿Detectar las reuniones automáticamente?", cfg.get("auto_detect", True), args.yes)
@@ -219,8 +225,13 @@ def cmd_setup(args) -> int:
     if cfg["llm"]["mode"] != "none":
         _pull_models(cfg["llm"], [prof.llm_model] + ([prof.fallback_model] if prof.fallback_model else []))
 
-    step(6, total, "Midiendo la velocidad real de este equipo…")
-    for _ in range(3):
+    # Los modelos se asignan por las especificaciones del equipo; medir es opcional (--benchmark).
+    res = None
+    if args.benchmark:
+        from . import benchmark
+
+        step(6, total, "Midiendo la velocidad real de este equipo…")
+    for _ in range(3 if args.benchmark else 0):
         res = benchmark.run(cfg, prof)
         say(f"  Whisper: {res['whisper_rtf']:.2f}× tiempo real · LLM: {res['prompt_tps']:.0f} tok/s lectura, "
             f"{res['gen_tps']:.1f} tok/s escritura")
@@ -239,11 +250,14 @@ def cmd_setup(args) -> int:
     config.save(cfg)
     say(f"  Configuración guardada en {config.CONFIG_PATH}")
 
-    step(7, total, "Arranque automático")
+    step(total, total, "Arranque automático")
     if ask("  ¿Iniciar Escriba automáticamente al encender el equipo?", True, args.yes):
         say(f"  Listo: {autostart.enable()}")
     autostart.start_background()
-    say("\nEscriba está corriendo. Entra a una reunión de Teams/Zoom y aparecerá la píldora de grabación.")
+    if cfg["auto_detect"]:
+        say("\nEscriba está corriendo. Entra a una reunión de Teams/Zoom y aparecerá la píldora de grabación.")
+    else:
+        say("\nEscriba está corriendo en modo manual. Pulsa el botón flotante «Grabar» para empezar y ⏹ para terminar.")
     say(f"Notas: {cfg['notes_dir']}\nLog:   {config.LOG_PATH}")
     return 0
 
@@ -261,6 +275,7 @@ def cmd_test(args) -> int:
 
     cfg = config.load()
     ok = True
+    say(f"Notas: {cfg['notes_dir']}" + ("  (AVISO: se sincroniza con la nube)" if config.is_cloud_path(cfg["notes_dir"]) else "  (solo en este equipo)"))
     say("Audio")
     try:
         import soundcard as sc
@@ -337,8 +352,10 @@ def main() -> int:
             sp.add_argument("mode", nargs="?", choices=["auto", "manual"],
                             help="auto = detectar reuniones; manual = solo con el botón Grabar")
         if name == "setup":
+            sp.add_argument("--benchmark", action="store_true",
+                            help="medir la velocidad real y bajar de perfil si el equipo resulta lento")
             sp.add_argument("--max-minutes", type=float, default=30,
-                            help="si 1 h de reunión tardaría más que esto, baja a un perfil más ligero")
+                            help="con --benchmark: si 1 h de reunión tardaría más que esto, baja a un perfil más ligero")
     args = p.parse_args()
     return args.fn(args)
 
