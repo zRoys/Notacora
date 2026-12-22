@@ -23,7 +23,7 @@ from . import config, sessions
 from .config import CONFIG_PATH, IS_MAC, IS_WIN, SAMPLE_RATE, SESSIONS_DIR, get_logger
 from .detect import meeting_app
 from .recorder import Recorder
-from .ui import Pill
+from .ui import Pill, recording_label
 
 log = get_logger("app")
 NO_WINDOW = 0x08000000 if IS_WIN else 0
@@ -193,15 +193,8 @@ class App:
         self.pill.show("recording", "Grabando · 00:00")
 
     def _rec_text(self) -> str:
-        """Texto de la píldora; avisa si falló una de las dos pistas."""
         failed = {t.label for t in self.rec.tracks if t.error}
-        if "me" in failed:
-            label = "⚠ Sin tu voz"
-        elif "others" in failed:
-            label = "⚠ Solo tu voz"
-        else:
-            label = "En pausa" if self.rec.paused else "Grabando"
-        return f"{label} · {fmt(self.rec.elapsed())}"
+        return f"{recording_label(failed, self.rec.paused)} · {fmt(self.rec.elapsed())}"
 
     def toggle_pause(self):
         if self.rec is None:

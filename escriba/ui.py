@@ -18,6 +18,16 @@ SYMBOLS = ("Segoe UI Symbol", 11) if IS_WIN else ("DejaVu Sans", 11)
 CLICK_SLOP = 4  # px: si el puntero se mueve más, es un arrastre y no un clic
 
 
+
+def recording_label(failed: set[str], paused: bool) -> str:
+    """Texto durante la grabación; avisa si falló una pista ("me" = micrófono, "others" = sistema)."""
+    if "me" in failed:
+        return "⚠ Sin tu voz"
+    if "others" in failed:
+        return "⚠ Solo tu voz"
+    return "En pausa" if paused else "Grabando"
+
+
 class Pill:
     def __init__(self, root: tk.Tk, on_pause, on_stop, on_record=None, menu: dict | None = None):
         """`menu`: {"auto_var": BooleanVar, "on_auto": fn, "on_folder": fn, "on_quit": fn, "can_quit": fn}."""

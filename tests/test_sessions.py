@@ -87,15 +87,9 @@ def test_notes_default_avoids_cloud(monkeypatch, tmp_path):
 
 def test_pill_warns_when_one_track_fails():
     pytest.importorskip("tkinter")
-    try:
-        from escriba.app import App
-    except OSError:
-        pytest.skip("sin libpulse en este equipo")
+    from escriba.ui import recording_label
 
-    def text(me=None, others=None):
-        rec = S(tracks=[S(label="me", error=me), S(label="others", error=others)], paused=False, elapsed=lambda: 65)
-        return App._rec_text(S(rec=rec))
-
-    assert text() == "Grabando · 01:05"
-    assert text(me=OSError()) == "⚠ Sin tu voz · 01:05"
-    assert text(others=OSError()) == "⚠ Solo tu voz · 01:05"
+    assert recording_label(set(), False) == "Grabando"
+    assert recording_label(set(), True) == "En pausa"
+    assert recording_label({"me"}, False) == "⚠ Sin tu voz"
+    assert recording_label({"others"}, False) == "⚠ Solo tu voz"
