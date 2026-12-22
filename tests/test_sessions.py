@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 from types import SimpleNamespace as S
 
 import pytest
@@ -67,6 +68,12 @@ def test_failed_session_is_kept_then_recovered(env, monkeypatch):
     assert not env.session.exists()
 
 
+def test_short_meeting_says_the_minimum(env):
+    env.cfg["min_meeting_seconds"] = 45
+    r = worker.process(env.session)
+    assert r["discarded"] and r["reason"] == "Muy corta: mínimo 45 s"
+
+
 def test_keep_audio_session_is_not_processed_twice(env):
     env.cfg["keep_audio"] = True
     assert worker.process(env.session)["ok"]
@@ -93,3 +100,25 @@ def test_pill_warns_when_one_track_fails():
     assert recording_label(set(), True) == "En pausa"
     assert recording_label({"me"}, False) == "⚠ Sin tu voz"
     assert recording_label({"others"}, False) == "⚠ Solo tu voz"
+
+
+def test_unreadable_typed_notes_never_delete_the_session(env, monkeypatch):
+    sessions.write_user_notes(env.session, "acordar precio")
+    real = Path.read_text
+
+    def locked(self, *a, **k):
+        if self.name == "notes.txt":
+            raise PermissionError("en uso")
+        return real(self, *a, **k)
+
+    monkeypatch.setattr(Path, "read_text", locked)
+    with pytest.raises(PermissionError):
+        worker.process(env.session)
+    assert (env.session / "notes.txt").exists() and sessions.pending(env.root, False) is not None
+
+
+def test_metrics_failure_does_not_duplicate_the_note(env, monkeypatch, tmp_path):
+    sessions.write_user_notes(env.session, "x")
+    monkeypatch.setattr(worker, "DATA_DIR", tmp_path / "no-existe")
+    assert worker.process(env.session)["ok"]
+    assert not env.session.exists() and len(list((tmp_path / "notas").iterdir())) == 1

@@ -9,6 +9,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import os
+import shutil
 from pathlib import Path
 
 import psutil
@@ -31,6 +32,37 @@ def write_meta(session: Path, meta: dict) -> None:
     tmp = session / "meta.json.tmp"
     tmp.write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
     os.replace(tmp, session / "meta.json")
+
+
+def user_notes(session: Path) -> str:
+    """Lo que el usuario escribió durante la reunión."""
+    try:
+        return (session / "notes.txt").read_text(encoding="utf-8").strip()
+    except FileNotFoundError:  # cualquier otro error debe verse: darlas por vacías las borraría
+        return ""
+
+
+def has_user_notes(session: Path) -> bool:
+    path = session / "notes.txt"
+    return path.exists() and path.stat().st_size > 0
+
+
+def write_user_notes(session: Path, text: str) -> None:
+    tmp = session / "notes.txt.tmp"
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, session / "notes.txt")
+
+
+def discard(session: Path) -> None:
+    """Borra una grabación. Si el audio sigue abierto (Windows), queda marcada y se borra al reabrir Escriba."""
+    write_meta(session, {**read_meta(session), "status": "discarded"})
+    for p in session.iterdir():
+        if p.name != "meta.json":
+            try:
+                p.unlink()
+            except OSError:
+                return
+    shutil.rmtree(session, ignore_errors=True)
 
 
 def audio_seconds(session: Path) -> float:
@@ -66,16 +98,26 @@ def _worker_alive(pid) -> bool:
         return False
 
 
+def exhausted(root: Path) -> list[Path]:
+    """Sesiones que fallaron MAX_ATTEMPTS veces: conservan el audio y esperan una decisión."""
+    return [s for s in sorted(p for p in root.glob("*") if p.is_dir())
+            if (meta := read_meta(s)).get("status") == "pending" and int(meta.get("attempts", 0)) >= MAX_ATTEMPTS
+            and not _worker_alive(meta.get("worker_pid"))]
+
+
 def pending(root: Path, keep_audio: bool) -> list[Path]:
     """Sesiones sin terminar, de la más antigua a la más reciente."""
     found = []
     for s in sorted(p for p in root.glob("*") if p.is_dir()):
         meta = read_meta(s)
         status = meta.get("status")
+        if status == "discarded":
+            discard(s)
+            continue
         if status == "done" or int(meta.get("attempts", 0)) >= MAX_ATTEMPTS:
             continue
         if meta and status is None and keep_audio:
             continue  # audio conservado por una versión anterior: ya tiene su nota
-        if audio_seconds(s) > 0 and not _worker_alive(meta.get("worker_pid")):
+        if (audio_seconds(s) > 0 or has_user_notes(s)) and not _worker_alive(meta.get("worker_pid")):
             found.append(s)
     return found

@@ -6,6 +6,7 @@ Se usa PCM crudo (sin cabecera WAV) a propósito: si un hilo se queda bloqueado
 o la app se cierra de golpe, el archivo sigue siendo legible.
 """
 import ctypes
+import math
 import threading
 import time
 from pathlib import Path
@@ -19,6 +20,7 @@ from .config import IS_LINUX, IS_WIN, SAMPLE_RATE, get_logger
 
 log = get_logger("recorder")
 CHUNK = SAMPLE_RATE // 10  # 100 ms
+SILENCE = 1e-3  # por debajo de esto `transcribe` ignora la pista
 
 
 class Clock:
@@ -52,6 +54,14 @@ class _TrackThread(threading.Thread):
         self.label, self.path, self.clock, self.loopback = label, path, clock, loopback
         self.written = 0
         self.error = None
+        self.heard = False  # ¿ha llegado algún sonido?
+        self._peak, self._peak_at = 0.0, 0.0
+
+    def level(self) -> float:
+        """Volumen actual de 0 a 1 (escala en dB). El loopback calla del todo si no suena nada."""
+        if self.clock.paused or self._peak <= 0 or time.monotonic() - self._peak_at > 0.5:
+            return 0.0
+        return min(1.0, max(0.0, 1 + 20 * math.log10(self._peak) / 60))
 
     def _device(self):
         if not self.loopback:
@@ -80,6 +90,8 @@ class _TrackThread(threading.Thread):
                     if self.clock.paused or data is None or len(data) == 0:
                         continue
                     mono = data[:, 0] if data.ndim == 2 else data
+                    self._peak, self._peak_at = float(np.abs(mono).max()), time.monotonic()
+                    self.heard = self.heard or self._peak >= SILENCE
                     # El loopback no entrega datos mientras no suena nada:
                     # rellenamos con silencio para que la línea de tiempo cuadre.
                     expected = int(self.clock.active_elapsed() * SAMPLE_RATE)

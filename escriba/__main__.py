@@ -4,6 +4,7 @@
   python -m escriba setup       Analiza, instala lo necesario y deja Escriba funcionando
   python -m escriba run         Inicia la app residente (lo usa el arranque automático)
   python -m escriba test        Diagnóstico rápido de audio, detección y modelos
+  python -m escriba acceso      Crea el acceso directo en el menú Inicio / de aplicaciones
   python -m escriba uninstall   Quita el arranque automático (y opcionalmente los datos)
 """
 from __future__ import annotations
@@ -253,6 +254,11 @@ def cmd_setup(args) -> int:
     step(total, total, "Arranque automático")
     if ask("  ¿Iniciar Escriba automáticamente al encender el equipo?", True, args.yes):
         say(f"  Listo: {autostart.enable()}")
+    try:
+        autostart.add_to_menu()
+        say("  Acceso directo «Escriba» añadido al menú " + ("Inicio." if IS_WIN else "de aplicaciones."))
+    except Exception as e:  # noqa: BLE001  (no impide usar la app)
+        say(f"  No se pudo crear el acceso directo: {e}")
     autostart.start_background()
     if cfg["auto_detect"]:
         say("\nEscriba está corriendo. Entra a una reunión de Teams/Zoom y aparecerá la píldora de grabación.")
@@ -266,7 +272,7 @@ def cmd_setup(args) -> int:
 def cmd_run(args) -> int:
     from .app import main
 
-    main()
+    main(show_window=not args.background)
     return 0
 
 
@@ -305,11 +311,19 @@ def cmd_test(args) -> int:
 def cmd_uninstall(args) -> int:
     from . import autostart
 
+    autostart.remove_from_menu()
     say("Arranque automático quitado." if autostart.disable() else "No había arranque automático.")
     if ask(f"¿Borrar también modelos, Ollama portátil y configuración ({DATA_DIR})? Las notas NO se borran.", False, args.yes):
         shutil.rmtree(DATA_DIR, ignore_errors=True)
         say("Datos borrados.")
     say("Si Escriba está corriendo, ciérralo desde el Administrador de tareas / `pkill -f 'escriba run'`.")
+    return 0
+
+
+def cmd_shortcut(args) -> int:
+    from . import autostart
+
+    say(f"Acceso directo creado: {autostart.add_to_menu()}")
     return 0
 
 
@@ -340,7 +354,8 @@ def main() -> int:
     p = argparse.ArgumentParser(prog="escriba", description="Notas de reuniones 100 % locales")
     sub = p.add_subparsers(dest="cmd", required=True)
     for name, fn in (("analyze", cmd_analyze), ("setup", cmd_setup), ("run", cmd_run),
-                     ("test", cmd_test), ("uninstall", cmd_uninstall), ("modo", cmd_mode)):
+                     ("test", cmd_test), ("uninstall", cmd_uninstall), ("modo", cmd_mode),
+                     ("acceso", cmd_shortcut)):
         sp = sub.add_parser(name)
         sp.set_defaults(fn=fn)
         if name in ("analyze", "setup"):
@@ -348,6 +363,8 @@ def main() -> int:
             sp.add_argument("--cpu-only", action="store_true", help="no usar la GPU aunque exista")
         if name in ("setup", "uninstall"):
             sp.add_argument("-y", "--yes", action="store_true", help="aceptar las opciones por defecto")
+        if name == "run":
+            sp.add_argument("--background", action="store_true", help="sin abrir la ventana (arranque automático)")
         if name == "modo":
             sp.add_argument("mode", nargs="?", choices=["auto", "manual"],
                             help="auto = detectar reuniones; manual = solo con el botón Grabar")

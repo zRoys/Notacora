@@ -18,16 +18,20 @@ import threading
 import time
 import tkinter as tk
 from pathlib import Path
+from tkinter import messagebox
 
-from . import config, sessions
-from .config import CONFIG_PATH, IS_MAC, IS_WIN, SAMPLE_RATE, SESSIONS_DIR, get_logger
+from . import config, sessions, templates, theme
+from .config import CONFIG_PATH, DATA_DIR, IS_MAC, IS_WIN, SAMPLE_RATE, SESSIONS_DIR, get_logger
 from .detect import meeting_app
 from .recorder import Recorder
-from .ui import Pill, recording_label
+from .ui import Pill, QuickNotes, recording_label
+from .window import MainWindow, Settings, confirm
 
 log = get_logger("app")
 NO_WINDOW = 0x08000000 if IS_WIN else 0
 ROOT_DIR = Path(__file__).resolve().parents[1]
+UI_STATE = DATA_DIR / "ui.json"
+PORT = 47391  # solo en este equipo: evita dos Escriba a la vez
 
 
 def fmt(sec: float) -> str:
@@ -51,14 +55,18 @@ class App:
     def __init__(self, cfg: dict | None = None):
         self.cfg = cfg or config.load()
         config.ensure_dirs(self.cfg)
+        theme.enable_hidpi()
         self.root = tk.Tk()
         self.root.withdraw()
+        self.root.title("Escriba")
+        # Con pythonw no hay consola: sin esto, un error en la interfaz no dejaría rastro.
+        self.root.report_callback_exception = self._ui_error
+        theme.init(self.root)
         self.auto = bool(self.cfg.get("auto_detect", True))
-        self.auto_var = tk.BooleanVar(value=self.auto)
         self.pill = Pill(self.root, self.toggle_pause, self.manual_stop, on_record=self.manual_start,
-                         menu={"auto_var": self.auto_var, "on_auto": self._menu_auto,
-                               "on_folder": lambda: open_file(self.cfg["notes_dir"]),
-                               "on_quit": self.quit, "can_quit": self._can_quit})
+                         on_note=self.toggle_notes, on_menu=self._fill_menu, position=load_position(),
+                         on_moved=save_position)
+        self.notes = QuickNotes(self.root, self.pill, self._save_user_notes)
         self._cfg_mtime = self._config_mtime()
         self.events: queue.Queue = queue.Queue()
         self.rec: Recorder | None = None
@@ -68,8 +76,101 @@ class App:
         self.active_since: float | None = None
         self.inactive_since: float | None = None
         self.suppressed = False  # detenida a mano: no regrabar hasta que acabe esa reunión
-        self.processing = 0
+        self.processing = 0  # todo lo que está en cola, incluidas las recuperaciones
+        self.foreground = 0  # solo lo que pidió el usuario: es lo que muestra la píldora
+        self.redoing = False
+        self.progress_text = ""
+        self.progress_pct: int | None = None
+        self.failed: Path | None = None  # sesión cuyo procesamiento falló: se puede reintentar
+        self.notice = ""  # último aviso breve, para la ventana
+        self.writing_since: float | None = None
+        self.template = self.cfg.get("template") or templates.DEFAULT
         self._worker_lock = threading.Lock()  # un solo worker a la vez: los modelos ocupan mucha RAM
+        self.window = MainWindow(self)
+        self.settings: Settings | None = None
+
+    def _ui_error(self, *exc):
+        log.error("Error en la interfaz", exc_info=exc)
+        self.warn("Algo falló; detalle en escriba.log")
+
+    def warn(self, text: str):
+        """Aviso breve. Si se graba o procesa, no tapa ese estado: queda solo en el registro."""
+        log.warning("Aviso: %s", text)
+        if self.rec is None and not self.foreground:
+            self._flash("error", text)
+
+    # ------------------------------------------------------------- menú
+    def _fill_menu(self, menu: tk.Menu):
+        menu.add_command(label="Ver notas", command=self.window.show)
+        kinds = tk.Menu(menu, tearoff=0)
+        self._template_var = tk.StringVar(value=self.template)
+        for key, t in templates.load_all().items():
+            kinds.add_radiobutton(label=t["name"], value=key, variable=self._template_var,
+                                  command=lambda k=key: self.set_template(k))
+        menu.add_cascade(label="Tipo de reunión", menu=kinds)
+        if self.rec is not None:
+            menu.add_separator()
+            menu.add_command(label="Descartar esta grabación…", command=self.discard)
+        menu.add_separator()
+        self._auto_var = tk.BooleanVar(value=self.auto)
+        menu.add_checkbutton(label="Detectar reuniones automáticamente", variable=self._auto_var,
+                             command=lambda: self.set_auto(self._auto_var.get()))
+        menu.add_command(label="Ajustes…", command=self.open_settings)
+        can_quit = self._can_quit()
+        menu.add_command(label="Salir de Escriba" if can_quit else "Salir (espera a que termine)",
+                         command=self.quit, state="normal" if can_quit else "disabled")
+
+    def open_file(self, path: str):
+        try:
+            open_file(path)
+        except OSError as e:
+            messagebox.showerror("Escriba", f"No se pudo abrir:\n{e}", parent=self.window.win)
+
+    def open_folder(self):
+        self.open_file(self.cfg["notes_dir"])
+
+    def open_settings(self):
+        if self.settings and self.settings.win.winfo_exists():
+            self.settings.win.lift()
+            self.settings.win.focus_force()
+        else:
+            self.settings = Settings(self, self.root)
+
+    def save_settings(self, changes: dict):
+        """Escribe solo lo que cambió, sobre lo que haya en disco. El worker relee la configuración."""
+        disk = config.merge(config.load(), changes)
+        config.save(disk)
+        self._cfg_mtime = self._config_mtime()
+        self.cfg = config.merge(self.cfg, changes)
+        if "notes_dir" in changes and self.window.visible:
+            self.window.refresh()
+
+    def set_template(self, key: str):
+        """Se aplica a la reunión en curso y queda para las siguientes."""
+        self.template = key
+        self.save_settings({"template": key})
+        if self.session is not None:
+            sessions.write_meta(self.session, {**sessions.read_meta(self.session), "template": key})
+        if self.window.visible:
+            self.window.refresh_state()
+
+    def status(self) -> tuple[str, str]:
+        """(texto, tipo) para la ventana principal."""
+        if self.rec is not None:
+            return self._rec_text(), "rec"
+        if self.processing:
+            step = 1 if self.progress_pct is not None else 2 if self.writing_since is not None and not self.redoing else 0
+            return (f"Paso {step} de 2 · " if step else "") + self._busy_text(), "busy"
+        if self.failed is not None:
+            return "No se pudo crear la nota. El audio sigue guardado.", "error"
+        if self.notice:
+            return self.notice, ""
+        return ("Graba solo al detectar una reunión" if self.auto else ""), ""
+
+    def _busy_text(self) -> str:
+        if self.writing_since is not None:
+            return f"{self.progress_text} {fmt(time.monotonic() - self.writing_since)}"
+        return self.progress_text or "Procesando…"
 
     # ---------------------------------------------------------- detección
     def poll(self):
@@ -97,23 +198,38 @@ class App:
                     self.stop()
 
     def tick(self):
+        try:
+            self._tick()
+        except Exception:  # noqa: BLE001  (si se corta el ciclo, la app se queda congelada)
+            log.exception("Error al actualizar la interfaz")
+        self.root.after(500, self.tick)
+
+    def _tick(self):
         if self.rec is not None and all(t.error for t in self.rec.tracks):
             self.suppressed = True
-            if max(t.written for t in self.rec.tracks) >= self.cfg["min_meeting_seconds"] * SAMPLE_RATE:
+            self.notes.flush()
+            recorded = max(t.written for t in self.rec.tracks) >= self.cfg["min_meeting_seconds"] * SAMPLE_RATE
+            if recorded or sessions.has_user_notes(self.session):
                 log.error("Se perdieron las dos pistas de audio; se procesa lo grabado hasta ahora")
                 self.stop()
             else:
                 log.error("Ninguna pista de audio pudo grabar; se cancela la sesión")
-                self.rec.stop()
-                self.rec, self.session = None, None
+                self._cancel()
                 self._flash("error", "No se pudo grabar el audio")
         if self.rec is not None:
             self.pill.set_text(self._rec_text())
             self.pill.pulse()
+        elif self.pill.state == "processing":
+            self.pill.set_text(self._busy_text())
+        if self.window.visible:
+            self.window.refresh_state()
         while not self.events.empty():
-            self.events.get()()
+            event = self.events.get()
+            try:
+                event()
+            except Exception:  # noqa: BLE001  (los demás eventos se atienden igual)
+                log.exception("Error al atender un evento")
         self._watch_config()
-        self.root.after(500, self.tick)
 
     # -------------------------------------------------------------- modo
     @staticmethod
@@ -131,25 +247,20 @@ class App:
         self._cfg_mtime = mtime
         try:
             auto = bool(config.load().get("auto_detect", True))
-        except Exception:  # noqa: BLE001  (archivo a medio escribir: se reintenta en el próximo cambio)
+        except Exception as e:  # noqa: BLE001  (se reintenta en el próximo cambio)
+            log.warning("config.json no se puede leer: %s", e)
+            self.warn("config.json tiene un error")
             return
         if auto != self.auto:
             self.set_auto(auto, persist=False)
 
-    def _menu_auto(self):
-        self.set_auto(self.auto_var.get())
-
     def set_auto(self, auto: bool, persist: bool = True):
         self.auto = auto
-        self.auto_var.set(auto)
         self.active_since = self.inactive_since = None
         self.suppressed = False
         self.cfg["auto_detect"] = auto
         if persist:
-            disk = config.load()
-            disk["auto_detect"] = auto
-            config.save(disk)
-            self._cfg_mtime = self._config_mtime()
+            self.save_settings({"auto_detect": auto})
         log.info("Modo %s", "automático" if auto else "manual")
         if self.rec is None and self.pill.state in ("idle", "hidden"):
             if auto:
@@ -159,9 +270,11 @@ class App:
 
     def rest(self):
         """Píldora en reposo: botón "Grabar" en modo manual, oculta en automático."""
-        if self.rec is not None or self.pill.state == "processing":
+        if self.rec is not None:
             return
-        if self.auto:
+        if self.foreground:
+            self.pill.show("processing", self._busy_text())
+        elif self.auto:
             self.pill.hide()
         else:
             self.pill.show("idle")
@@ -186,15 +299,61 @@ class App:
         self.app_name = app
         # Se guarda ya: si la app se cierra de golpe, la reunión se recupera al volver a abrirla.
         sessions.write_meta(self.session, {"app": app, "start": self.started_at.isoformat(timespec="seconds"),
-                                           "status": "recording"})
+                                           "status": "recording", "template": self.template})
         self.rec = Recorder(self.session)
         self.rec.start()
         log.info("Grabando (%s) en %s", app, self.session)
         self.pill.show("recording", "Grabando · 00:00")
+        self._meter()
 
     def _rec_text(self) -> str:
         failed = {t.label for t in self.rec.tracks if t.error}
-        return f"{recording_label(failed, self.rec.paused)} · {fmt(self.rec.elapsed())}"
+        # Sin una sola señal del micrófono en 15 s: silenciado en Windows o dispositivo equivocado.
+        silent = self.rec.elapsed() > 15 and not next(t for t in self.rec.tracks if t.label == "me").heard
+        return f"{recording_label(failed, self.rec.paused, silent)} · {fmt(self.rec.elapsed())}"
+
+    def _meter(self):
+        if self.rec is not None:
+            levels = {t.label: t.level() for t in self.rec.tracks}
+            self.pill.set_levels(**levels)
+            if self.window.visible:
+                self.window.set_levels(**levels)
+            self.root.after(120, self._meter)
+
+    def toggle_notes(self):
+        if self.rec is not None:
+            self.notes.toggle()
+
+    def _save_user_notes(self, text: str) -> bool:
+        if self.session is None:
+            return False
+        try:
+            sessions.write_user_notes(self.session, text)
+        except OSError:
+            log.exception("No se pudieron guardar los apuntes")
+            return False
+        return True
+
+    def _cancel(self):
+        """Detiene la grabación y la borra."""
+        rec, session = self.rec, self.session
+        self.notes.reset(save=False)
+        self.rec, self.session, self.inactive_since = None, None, None
+        rec.stop()
+        sessions.discard(session)
+
+    def discard(self):
+        rec = self.rec
+        if rec is None or not confirm(
+                self.root, "¿Descartar esta grabación?",
+                "Se borrarán el audio y tus apuntes de esta reunión. No se puede deshacer.",
+                "Descartar grabación", "Seguir grabando"):
+            return
+        if self.rec is rec:  # pudo terminar (y empezar otra) mientras el diálogo estaba abierto
+            self.suppressed = True
+            self._cancel()
+            log.info("Grabación descartada por el usuario")
+            self.rest()
 
     def toggle_pause(self):
         if self.rec is None:
@@ -213,19 +372,68 @@ class App:
 
     def stop(self):
         rec, session = self.rec, self.session
+        self.notes.reset()  # guarda lo último que se escribió, aún en esta sesión
         self.rec, self.session, self.inactive_since = None, None, None
         duration = rec.stop()
         meta = {"app": self.app_name, "start": self.started_at.isoformat(timespec="seconds"),
-                "duration": round(duration, 1), "status": "pending"}
+                "duration": round(duration, 1), "status": "pending",
+                "template": self.template}
         sessions.write_meta(session, meta)
         log.info("Reunión terminada (%s s). Procesando…", meta["duration"])
-        self.pill.show("processing", "Preparando…")
+        self._process(session)
+
+    def retry(self):
+        session, self.failed = self.failed, None
+        if session is not None and session.exists():
+            self._process(session)
+        elif self.rec is None:
+            self.rest()
+
+    def discard_failed(self):
+        session = self.failed
+        if session is not None and confirm(
+                self.root, "¿Borrar este audio?",
+                "Es la única copia de la reunión que no se pudo procesar. No se puede deshacer.",
+                "Borrar audio", "Conservar") and self.failed == session:
+            self.failed = None
+            sessions.discard(session)
+            if self.pill.state == "error":
+                self.rest()
+
+    def _process(self, session: Path):
+        self.progress_text, self.progress_pct, self.writing_since = "Preparando…", None, None
+        if self.rec is None:
+            self.pill.show("processing", self.progress_text)
         self.processing += 1
+        self.foreground += 1
         threading.Thread(target=self._run_worker, args=(session,), daemon=True).start()
+
+    def redo(self, path: str, template: str):
+        """Rehace el resumen de una nota ya guardada con otro tipo de reunión."""
+        if self.redoing:
+            return
+        self.redoing = True
+        self.processing += 1
+        self.foreground += 1
+        if self.foreground == 1:
+            self.progress_text, self.progress_pct, self.writing_since = "Preparando…", None, None
+            if self.rec is None:
+                self.pill.show("processing", self.progress_text)
+
+        def work():
+            with self._worker_lock:
+                result = self._work(["--redo", path, template], quiet=False)
+            self.events.put(lambda: self._worker_done(result))
+            self.events.put(lambda: setattr(self, "redoing", False))
+
+        threading.Thread(target=work, daemon=True).start()
 
     # ------------------------------------------------------------ worker
     def recover(self):
         """Procesa en segundo plano las reuniones que quedaron a medias (cierre inesperado o fallo)."""
+        exhausted = sessions.exhausted(SESSIONS_DIR)
+        if exhausted:  # ya no se reintentan solas, pero el usuario debe poder decidir
+            self.failed = exhausted[0]
         todo = sessions.pending(SESSIONS_DIR, bool(self.cfg.get("keep_audio")))
         if not todo:
             return
@@ -236,13 +444,13 @@ class App:
     def _run_worker(self, session: Path, quiet: bool = False):
         """`quiet`: recuperación; no ocupa la píldora mientras procesa, solo avisa al terminar."""
         with self._worker_lock:
-            result = self._work(session, quiet)
-        self.events.put(lambda: self._worker_done(result, quiet))
+            result = self._work([str(session)], quiet)
+        self.events.put(lambda: self._worker_done(result, quiet, session))
 
-    def _work(self, session: Path, quiet: bool) -> dict:
+    def _work(self, args: list[str], quiet: bool) -> dict:
         result = {"ok": False, "reason": "el procesamiento terminó sin resultado"}
         try:
-            proc = subprocess.Popen([console_python(), "-m", "escriba.worker", str(session)],
+            proc = subprocess.Popen([console_python(), "-m", "escriba.worker", *args],
                                     stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
                                     encoding="utf-8", creationflags=NO_WINDOW, cwd=str(ROOT_DIR))
             for line in proc.stdout:
@@ -256,60 +464,131 @@ class App:
                 elif "ok" in msg:
                     result = msg
             proc.wait()
+            if proc.returncode:  # p. ej. el sistema lo cerró por falta de memoria
+                log.error("El worker terminó con código %s: %s", proc.returncode, args)
         except Exception as e:  # noqa: BLE001
             log.exception("No se pudo ejecutar el worker")
             result = {"ok": False, "reason": str(e)}
         return result
 
     def _progress(self, msg: dict):
-        if self.rec is not None or self.pill.state != "processing":
-            return
+        self.progress_pct = msg.get("pct", 0) if msg["progress"] == "transcribe" else None
         if msg["progress"] == "transcribe":
-            self.pill.set_text(f"Transcribiendo… {msg.get('pct', 0)} %")
+            self.progress_text, self.writing_since = f"Transcribiendo… {msg.get('pct', 0)} %", None
         elif msg["progress"] == "notes":
-            self.pill.set_text("Escribiendo notas…")
+            part = f" {msg['part']}/{msg['parts']}" if msg.get("parts", 1) > 1 else ""
+            self.progress_text = f"Escribiendo notas{part}…"
+            self.writing_since = self.writing_since or time.monotonic()
 
     def _flash(self, state: str, text: str, click=None, ms: int = 6000):
         self.pill.show(state, text, click)
-        self.root.after(ms, lambda: self.pill.state == state and self.rest())
+        self.notice = text if state == "error" else ""
+        self._flash_id = flash = object()
 
-    def _worker_done(self, result: dict, quiet: bool = False):
+        def end():
+            if self._flash_id is flash:
+                self.notice = ""
+                if self.pill.state == state:
+                    self.rest()
+
+        self.root.after(ms, end)
+
+    def _worker_done(self, result: dict, quiet: bool = False, session: Path | None = None):
         self.processing -= 1
+        if not quiet:
+            self.foreground -= 1
+        self.progress_text, self.progress_pct, self.writing_since = "", None, None
+        failed = not result.get("ok") and not result.get("discarded") and session is not None and session.exists()
+        if failed:
+            self.failed = session
         log.info("Resultado: %s", result)
+        path = result.get("path")
+        if path and self.window.visible:
+            self.window.refresh(select=None if self.rec is not None or quiet else path)
         if self.rec is not None:  # ya empezó otra reunión: no tapar su píldora
             return
-        if quiet and (result.get("discarded") or self.pill.state == "processing"):
+        if quiet and (result.get("discarded") or self.foreground):
             return
         if result.get("ok"):
-            title, path = result["title"], result["path"]
-            short = title if len(title) <= 22 else title[:21] + "…"
-            self._flash("done", f"✓ {short}", click=lambda: open_file(path), ms=10000)
+            title = "Sin resumen: ver texto" if result.get("no_summary") else result["title"]
+            short = title if len(title) <= 24 else title[:23] + "…"
+            self._flash("done", f"{'⚠' if result.get('no_summary') else '✓'} {short}",
+                        click=lambda: self._open_note(path), ms=12000)
+        elif failed:  # se queda a la vista hasta que el usuario decida
+            self.pill.show("error", "Falló. Clic: reintentar", self.retry)
         else:
             reason = result.get("reason", "error")
-            self._flash("error", reason if len(reason) <= 27 else reason[:26] + "…")
+            self._flash("error", reason if len(reason) <= 31 else reason[:30] + "…")
+            self.notice = reason  # en la ventana cabe entero
 
-    def run(self):
+    def _open_note(self, path: str):
+        self.window.show(path)
+        self.rest()
+
+    def run(self, show_window: bool = False):
         if self.auto:
             log.info("Escriba iniciado (automático). Vigilando: %s", ", ".join(self.cfg["apps"]))
         else:
             log.info("Escriba iniciado (manual): graba solo con el botón")
             self.root.after(300, self.rest)
+        if show_window:
+            self.root.after(300, self.window.show)
         self.recover()  # antes de poder grabar: aquí ninguna sesión está en curso
         self.root.after(500, self.poll)
         self.root.after(500, self.tick)
         self.root.mainloop()
 
 
-def single_instance() -> socket.socket:
+def load_position() -> list | None:
+    try:
+        return json.loads(UI_STATE.read_text(encoding="utf-8"))["pill"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def save_position(pos: list) -> None:
+    try:
+        UI_STATE.write_text(json.dumps({"pill": pos}), encoding="utf-8")
+    except OSError:
+        log.warning("No se pudo guardar la posición de la píldora")
+
+
+def single_instance(show: bool = True) -> socket.socket:
+    """Si Escriba ya está abierto, le pide que muestre su ventana y termina."""
     s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     try:
-        s.bind(("127.0.0.1", 47391))
+        s.bind(("127.0.0.1", PORT))
+        s.listen(2)
+        return s
     except OSError:
-        print("Escriba ya está corriendo.")
-        sys.exit(0)
-    return s
+        s.close()
+    if show:
+        try:
+            with socket.create_connection(("127.0.0.1", PORT), timeout=3) as c:
+                c.sendall(b"show")
+        except OSError:  # versión anterior, sin este aviso
+            pass
+    print("Escriba ya está corriendo.")
+    sys.exit(0)
 
 
-def main():
-    _lock = single_instance()  # noqa: F841
-    App().run()
+def listen(lock: socket.socket, app: App) -> None:
+    """Atiende a las siguientes veces que se abre Escriba (acceso directo)."""
+    while True:
+        try:
+            conn, _ = lock.accept()
+            with conn:
+                conn.settimeout(2)
+                if conn.recv(16) == b"show":
+                    app.events.put(app.window.show)
+        except socket.timeout:
+            continue
+        except OSError:
+            time.sleep(1)
+
+
+def main(show_window: bool = True):
+    lock = single_instance(show_window)
+    app = App()
+    threading.Thread(target=listen, args=(lock, app), daemon=True).start()
+    app.run(show_window)

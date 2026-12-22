@@ -83,6 +83,12 @@ MAP_PROMPT = """You are an expert meeting note-taker. Extract the important cont
 
 Write concise bullet points in {language} covering: topics discussed with their key facts and figures, decisions, commitments (who will do what, by when) and open questions. Use only information in the text and skip small talk. Output only the bullet points."""
 
+USER_NOTES_PROMPT = """
+
+Notes typed by "{me}" during the meeting. They show what matters most to "{me}": when the {source} mentions one of these points, make sure it is covered. If the {source} says nothing about a point, leave it out of the notes entirely: it is already saved separately. Never guess its status or details.
+{notes}"""
+MAX_USER_NOTES = 2500  # caracteres que se pasan al modelo (en la nota se guardan completas)
+
 CHARS_PER_TOKEN = 3.2  # estimación conservadora para español/inglés
 RESERVED_TOKENS = 2200  # prompt del sistema + respuesta
 
@@ -274,11 +280,15 @@ def clean_notes(data: dict, me: str = "", others: str = "") -> dict:
 
 
 def make_notes(client: Ollama, transcript_lines: list[str], lang: str, user_name: str,
-               date: str, duration_s: float, num_ctx: int) -> tuple[dict, dict]:
+               date: str, duration_s: float, num_ctx: int,
+               focus: str = "", user_notes: str = "", progress=None) -> tuple[dict, dict]:
     """Devuelve (notas, métricas). Reuniones largas: resume por partes y luego une."""
     me, others = _labels(lang, user_name)
     language = LANG_NAMES.get(lang, "the same language as the transcript")
     budget_chars = int((num_ctx - RESERVED_TOKENS) * CHARS_PER_TOKEN)
+    user_notes = user_notes[:MAX_USER_NOTES]
+    if user_notes:
+        budget_chars = max(1500, budget_chars - len(user_notes) - len(USER_NOTES_PROMPT))
     text = "\n".join(transcript_lines)
     metrics = {"chunks": 1, "llm_seconds": 0.0}
     t0 = time.time()
@@ -292,13 +302,21 @@ def make_notes(client: Ollama, transcript_lines: list[str], lang: str, user_name
         sys_map = MAP_PROMPT.format(me=me, others=others, language=language)
         partial = []
         for i, ch in enumerate(chunks, 1):
+            if progress:
+                progress(i, len(chunks) + 1)
             content, _ = client.chat(sys_map, f"Part {i} of {len(chunks)}:\n{ch}", None, num_ctx, 500)
             partial.append(f"[Part {i}]\n{content.strip()}")
         joined = "\n\n".join(partial)[:budget_chars]
         source = "notes"
         user = USER_PROMPT_REDUCE.format(date=date, duration=_fmt_duration(duration_s), transcript=joined)
 
+    if user_notes:
+        user += USER_NOTES_PROMPT.format(me=me, source=source, notes=user_notes)
     system = SYSTEM_PROMPT.format(me=me, others=others, language=language, source=source)
+    if focus:
+        system += f"\n13. {focus}"
+    if progress and metrics["chunks"] > 1:
+        progress(metrics["chunks"] + 1, metrics["chunks"] + 1)
     content, stats = client.chat(system, user, NOTES_SCHEMA, num_ctx, 1500)
     metrics.update(stats)
     metrics["llm_seconds"] = round(time.time() - t0, 1)

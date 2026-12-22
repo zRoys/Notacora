@@ -109,6 +109,7 @@ DEFAULTS: dict = {
     "user_name": "",
     "notes_dir": str(default_notes_dir()),
     "format": "md",
+    "template": "general",  # tipo de reunión por defecto (ver templates.py)
     "auto_detect": True,  # False = no vigilar el micrófono; grabar solo con el botón "Grabar"
     "apps": _APPS,
     "browser_apps": {"Navegador (Meet / Teams web)": _BROWSERS},
@@ -139,23 +140,25 @@ DEFAULTS: dict = {
 }
 
 
-def _merge(base: dict, over: dict) -> dict:
+def merge(base: dict, over: dict) -> dict:
     out = copy.deepcopy(base)
     for k, v in over.items():
-        out[k] = _merge(out[k], v) if isinstance(v, dict) and isinstance(out.get(k), dict) and k not in ("apps", "options") else v
+        out[k] = merge(out[k], v) if isinstance(v, dict) and isinstance(out.get(k), dict) and k not in ("apps", "options") else v
     return out
 
 
 def load() -> dict:
     cfg = copy.deepcopy(DEFAULTS)
     if CONFIG_PATH.exists():
-        cfg = _merge(cfg, json.loads(CONFIG_PATH.read_text(encoding="utf-8")))
+        cfg = merge(cfg, json.loads(CONFIG_PATH.read_text(encoding="utf-8")))
     return cfg
 
 
 def save(cfg: dict) -> None:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
-    CONFIG_PATH.write_text(json.dumps(cfg, indent=2, ensure_ascii=False), encoding="utf-8")
+    tmp = CONFIG_PATH.with_name("config.json.tmp")  # así nadie la lee a medio escribir
+    tmp.write_text(json.dumps(cfg, indent=2, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp, CONFIG_PATH)
 
 
 def ensure_dirs(cfg: dict) -> None:

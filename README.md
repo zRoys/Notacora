@@ -40,6 +40,8 @@
 | 🧠 **Notas que sirven** | Título automático, resumen por temas, **decisiones**, **pendientes con responsable y fecha**, preguntas abiertas y participantes. |
 | 💻 **Hecho para equipos modestos** | El instalador analiza tu hardware y **elige los modelos según tus especificaciones**. Funciona sin GPU (p. ej. un i5 con 8-16 GB). |
 | 🪶 **No estorba** | Esperando ocupa ~50 MB de RAM. Los modelos solo se cargan al procesar y se liberan al terminar. |
+| 🗂️ **Todo a mano** | Ventana con tus notas: búsqueda en resúmenes y transcripciones, pendientes que se marcan con un clic y botón para rehacer el resumen. |
+| ✍️ **Tus apuntes mandan** | Escribe lo importante durante la reunión (**✎**) y el resumen lo tendrá en cuenta. Tu texto se guarda tal cual. |
 | 👥 **Sabe quién habló** | Graba tu micrófono ("Yo") y el audio del sistema ("Otros") por separado, y elimina el eco si no usas audífonos. |
 
 ## 🚀 Instalación
@@ -182,23 +184,29 @@ Se revisó el avance de la migración a AWS y se eligió Athena con límites de 
 
 - **Modo automático** (por defecto): no tienes que hacer nada; entra a la reunión y aparece la píldora.
 - **Modo manual**: Escriba no vigila el micrófono. Queda un botón flotante **● Grabar**; púlsalo para empezar y **⏹** para terminar.
-- **Clic derecho** en la píldora (o Ctrl+clic): activar o desactivar la *detección automática*, abrir la carpeta de notas o salir. En modo automático la píldora solo aparece durante la grabación; si no la ves, usa `python -m escriba modo manual`.
-- **⏸** pausa / **▶** reanuda · **⏹** detiene (no vuelve a grabar hasta que acabe esa reunión). La píldora se puede arrastrar.
-- Al colgar muestra el progreso y luego **"✓ título"**: haz clic para abrir la nota.
+- **Abrir Escriba**: acceso directo **Escriba** en el menú Inicio (o de aplicaciones). Muestra tus notas; si ya estaba abierto, trae su ventana al frente.
+- **✎ Mis apuntes**: escribe durante la reunión; se guarda solo. **Tipo de reunión**: General, Seguimiento, Uno a uno, Cliente, Entrevista o Clase; cambia en qué se fija el resumen.
+- **Rehacer resumen…**: vuelve a resumir una nota guardada con otro tipo de reunión. Crea una nota nueva; la original no se toca.
+- **⋯** en la píldora (o clic derecho): ver las notas, tipo de reunión, descartar la grabación, *detección automática*, ajustes o salir. En modo automático la píldora solo aparece durante la grabación; si no la ves, usa `python -m escriba modo manual`.
+- **⏸** pausa / **▶** reanuda · **⏹** detiene (no vuelve a grabar hasta que acabe esa reunión). La píldora se puede arrastrar y recuerda su sitio.
+- Las dos barras bajo el tiempo son el volumen de **tu micrófono** (verde) y de **los demás** (azul).
+- Al colgar muestra el progreso y luego **"✓ título"**: haz clic para leer la nota. Si algo falla, el aviso se queda hasta que pulses **Reintentar**; el audio sigue guardado.
+- **Con teclado**: flechas para recorrer las notas, Ctrl+F para buscar, Tab y Espacio para marcar pendientes.
 - Las notas quedan en `Documentos/Reuniones`. Si Documentos se sincroniza con la nube (p. ej. OneDrive), se usa `Reuniones` en tu carpeta de usuario para que no salgan de tu equipo.
-- Si falla una pista de audio, la píldora avisa: **⚠ Sin tu voz** (micrófono) o **⚠ Solo tu voz** (audio del sistema).
+- Si falla una pista de audio, la píldora avisa: **⚠ Sin tu voz** (micrófono) o **⚠ Solo tu voz** (audio del sistema). **⚠ Mic mudo** significa que el micrófono no ha dado señal en 15 s.
 - Si Escriba se cierra de golpe o falla el procesamiento, la reunión se recupera al volver a abrirlo (hasta 3 intentos).
 
 ```
 python -m escriba modo        # ver el modo actual · `modo manual` / `modo auto` para cambiarlo
 python -m escriba test        # diagnóstico: audio, detección y modelos
+python -m escriba acceso      # crea el acceso directo del menú Inicio / de aplicaciones
 python -m escriba uninstall   # quita el arranque automático (y, si quieres, los datos)
 ```
 <sub>Usa el Python del entorno: `.venv\Scripts\python.exe` en Windows, `.venv/bin/python` en Linux.</sub>
 
 ## ⚙️ Configuración
 
-`config.json` está en la carpeta de datos: `%LOCALAPPDATA%\Escriba` en Windows, `~/.local/share/escriba` en Linux.
+Lo habitual (nombre, carpeta, idioma, detección, arranque) se cambia en **Ajustes**. El resto, en `config.json`, que está en la carpeta de datos: `%LOCALAPPDATA%\Escriba` en Windows, `~/.local/share/escriba` en Linux.
 
 | Clave | Para qué |
 |---|---|
@@ -209,7 +217,14 @@ python -m escriba uninstall   # quita el arranque automático (y, si quieres, lo
 | `start_after_seconds`, `stop_after_seconds` | cuánto esperar para empezar y para terminar |
 | `whisper.model`, `whisper.language` | modelo de Whisper; `null` = detectar el idioma, `"es"` = fijar español |
 | `llm.model`, `llm.fallback_model`, `llm.num_ctx` | modelo de Ollama, respaldo si falta RAM, tamaño de contexto |
+| `template` | tipo de reunión por defecto (`general`, `seguimiento`, `uno-a-uno`, `cliente`, `entrevista`, `clase` o uno tuyo) |
 | `keep_audio` | conservar el audio de cada reunión |
+
+**Tipos de reunión propios:** crea `templates/retro.json` en esa misma carpeta de datos y aparecerá en el menú:
+
+```json
+{"name": "Retrospectiva", "focus": "This is a retrospective. Focus on what went well, what went wrong and the agreed improvements."}
+```
 
 ## 🔐 Privacidad y aviso legal
 

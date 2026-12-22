@@ -29,22 +29,37 @@ def entry_path() -> Path:
     return _startup_dir() / ("Escriba.lnk" if IS_WIN else "escriba.desktop")
 
 
+def menu_path() -> Path:
+    """Acceso directo en el menú Inicio (Windows) o en el menú de aplicaciones (Linux)."""
+    if IS_WIN:
+        return _startup_dir().parent / "Escriba.lnk"
+    return Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share")) / "applications" / "escriba.desktop"
+
+
 def enable() -> Path:
-    path = entry_path()
+    return _create(entry_path(), "run --background")
+
+
+def add_to_menu() -> Path:
+    return _create(menu_path(), "run")
+
+
+def _create(path: Path, command: str) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     py = _windowed_python()
     if IS_WIN:
         ps = (
             "$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:ESC_LNK);"
-            "$s.TargetPath=$env:ESC_PY;$s.Arguments='-m escriba run';"
+            "$s.TargetPath=$env:ESC_PY;$s.Arguments=$env:ESC_ARGS;"
             "$s.WorkingDirectory=$env:ESC_DIR;$s.Description='Escriba - notas de reuniones locales';$s.Save()"
         )
         subprocess.run(["powershell", "-NoProfile", "-Command", ps], check=True, capture_output=True,
-                       env={**os.environ, "ESC_LNK": str(path), "ESC_PY": py, "ESC_DIR": str(ROOT_DIR)})
+                       env={**os.environ, "ESC_LNK": str(path), "ESC_PY": py, "ESC_DIR": str(ROOT_DIR),
+                            "ESC_ARGS": f"-m escriba {command}"})
     elif IS_LINUX:
         path.write_text(
             "[Desktop Entry]\nType=Application\nName=Escriba\nComment=Notas de reuniones locales\n"
-            f"Exec=sh -c 'cd \"{ROOT_DIR}\" && exec \"{py}\" -m escriba run'\n"
+            f"Exec=sh -c 'cd \"{ROOT_DIR}\" && exec \"{py}\" -m escriba {command}'\n"
             "X-GNOME-Autostart-enabled=true\nTerminal=false\n",
             encoding="utf-8",
         )
@@ -54,7 +69,14 @@ def enable() -> Path:
 
 
 def disable() -> bool:
-    path = entry_path()
+    return _remove(entry_path())
+
+
+def remove_from_menu() -> bool:
+    return _remove(menu_path())
+
+
+def _remove(path: Path) -> bool:
     if path.exists():
         path.unlink()
         return True

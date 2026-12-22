@@ -2,17 +2,22 @@
 from __future__ import annotations
 
 import datetime as dt
+import json
 import re
 from pathlib import Path
 
 HEADINGS = {
     "es": {"summary": "Resumen", "decisions": "Decisiones", "actions": "Pendientes", "questions": "Preguntas abiertas",
            "transcript": "Transcripción", "date": "Fecha", "duration": "Duración", "app": "App",
-           "people": "Participantes", "untitled": "Reunión", "due": "fecha"},
+           "people": "Participantes", "untitled": "Reunión", "due": "fecha", "mine": "Mis apuntes"},
     "en": {"summary": "Summary", "decisions": "Decisions", "actions": "Action items", "questions": "Open questions",
            "transcript": "Transcript", "date": "Date", "duration": "Duration", "app": "App",
-           "people": "Participants", "untitled": "Meeting", "due": "due"},
+           "people": "Participants", "untitled": "Meeting", "due": "due", "mine": "My notes"},
 }
+
+
+# Comentario invisible al final del .md: permite rehacer el resumen desde la propia nota.
+META_RE = re.compile(r"^<!-- escriba: (\{.*\}) -->\n?", re.M)
 
 
 def fmt_ts(sec: float) -> str:
@@ -54,6 +59,9 @@ def render(notes: dict, segments: list[dict], meta: dict, lang: str, fmt: str = 
     else:
         L += [title, "=" * len(title), ""] + [f"{k}: {v}" for k, v in props] + [""]
 
+    if meta.get("user_notes"):  # lo que escribió el usuario, tal cual
+        sec(h["mine"])
+        L += [meta["user_notes"], ""]
     if notes.get("summary") or notes.get("topics"):
         sec(h["summary"])
         if notes.get("summary"):
@@ -75,6 +83,11 @@ def render(notes: dict, segments: list[dict], meta: dict, lang: str, fmt: str = 
         L += ["---", "", f"<details>", f"<summary><b>{h['transcript']}</b></summary>", ""]
         L += [f"**[{fmt_ts(s['start'])}] {s['who']}:** {s['text']}  " for s in segments]
         L += ["", "</details>"]
+        info = {k: meta[k] for k in ("start", "duration", "app", "template", "me") if meta.get(k)}
+        if re.search(r"^## ", meta.get("user_notes") or "", re.M):  # un título suyo cortaría la sección al releerla
+            info["user_notes"] = meta["user_notes"]
+        packed = json.dumps({**info, "lang": lang}, ensure_ascii=False).replace("--", "\\u002d\\u002d")
+        L += ["", f"<!-- escriba: {packed} -->"]
     else:
         sec(h["transcript"])
         L += [f"[{fmt_ts(s['start'])}] {s['who']}: {s['text']}" for s in segments]
