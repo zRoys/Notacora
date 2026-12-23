@@ -50,7 +50,7 @@ def app(tmp_path, monkeypatch):
     a.window = types.SimpleNamespace(visible=False)
     a.rec = a.session = a.failed = a.writing_since = a.inactive_since = a.progress_pct = None
     a.foreground = 0
-    a.notice = ""
+    a.notice, a.tray = "", None
     a.processing, a.progress_text, a.auto, a.redoing, a.suppressed = 0, "", False, False, False
     monkeypatch.setattr(a, "_watch_config", lambda: None)
     monkeypatch.setattr(app_mod, "SESSIONS_DIR", tmp_path / "sessions")
@@ -186,3 +186,21 @@ def test_unexpected_error_is_shown_not_only_logged(app):
 def test_note_saved_in_another_encoding_stays_in_the_list(tmp_path):
     (tmp_path / "2026-12-18 1030 - Reunion.md").write_bytes("# Reunión\n".encode("cp1252"))
     assert len(library.scan(tmp_path)) == 1
+
+
+def test_nothing_floats_at_rest_when_there_is_a_tray_icon(app):
+    app.rest()
+    assert app.pill.state == "idle"  # sin icono, el botón es la única forma de grabar
+    app.tray = object()
+    app.rest()
+    assert app.pill.state == "hidden"
+
+
+def test_closing_the_window_says_where_escriba_is_only_once(app, tmp_path, monkeypatch):
+    monkeypatch.setattr(app_mod, "UI_STATE", tmp_path / "ui.json")
+    app_mod.save_ui_state(pill=[10, 20])
+    said = []
+    app.tray = types.SimpleNamespace(notify=said.append)
+    app.window_closed()
+    app.window_closed()
+    assert len(said) == 1 and app_mod.load_ui_state()["pill"] == [10, 20]

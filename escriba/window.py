@@ -7,10 +7,9 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, font, messagebox, ttk
 
-from . import autostart, config, library, notes, templates
+from . import autostart, config, library, notes, templates, theme
 from .config import get_logger
-from .theme import (ACCENT, AMBER, BG, BOLD, FAMILY, FG, FONT, LINE, MUTED, PANEL, RED, SELECTED, SMALL, button,
-                    px)
+from .theme import C, BOLD, FAMILY, FONT, SMALL, button, px, title_bar
 
 log = get_logger("window")
 MEASURE = 72  # caracteres por línea como máximo: más ancho cansa al leer
@@ -48,16 +47,16 @@ def fit(text: str, width: int, measure) -> str:
 
 def confirm(parent: tk.Misc, title: str, message: str, action: str, keep: str) -> bool:
     """Pregunta con botones que dicen lo que hacen, en vez de Sí/No. Esc o cerrar = `keep`."""
-    w = tk.Toplevel(parent, bg=BG, padx=px(22), pady=px(18))
+    w = tk.Toplevel(parent, bg=C.BG, padx=px(22), pady=px(18))
     w.withdraw()
     w.title("Escriba")
     w.resizable(False, False)
     w.attributes("-topmost", True)  # la píldora también lo es: no debe taparla
     answer = []
-    tk.Label(w, text=title, bg=BG, fg=FG, font=(FAMILY, 13, "bold"), anchor="w").pack(fill="x")
-    tk.Label(w, text=message, bg=BG, fg=FG, font=FONT, anchor="w", justify="left", wraplength=px(360)).pack(
+    tk.Label(w, text=title, bg=C.BG, fg=C.FG, font=(FAMILY, 13, "bold"), anchor="w").pack(fill="x")
+    tk.Label(w, text=message, bg=C.BG, fg=C.FG, font=FONT, anchor="w", justify="left", wraplength=px(360)).pack(
         fill="x", pady=(px(8), px(18)))
-    foot = tk.Frame(w, bg=BG)
+    foot = tk.Frame(w, bg=C.BG)
     foot.pack(anchor="e")
     safe = button(foot, keep, w.destroy)
     safe.pack(side="left", padx=px(8))
@@ -68,6 +67,7 @@ def confirm(parent: tk.Misc, title: str, message: str, action: str, keep: str) -
     w.geometry(f"+{x}+{(w.winfo_screenheight() - w.winfo_reqheight()) // 3}")
     w.deiconify()
     w.lift()
+    title_bar(w)
     w.wait_visibility()
     w.grab_set()
     safe.focus_force()  # ya visible, o Windows lo ignora. Así, Intro no borra nada por accidente
@@ -84,7 +84,7 @@ class MainWindow:
         self.note: library.Note | None = None
         self._search_job = None
         self._drawn: tuple | None = None  # lo que muestra ahora el lector
-        w = self.win = tk.Toplevel(app.root, bg=BG)
+        w = self.win = tk.Toplevel(app.root, bg=C.BG)
         w.withdraw()
         w.title("Escriba")
         w.geometry(f"{px(960)}x{px(620)}")
@@ -93,23 +93,23 @@ class MainWindow:
         w.bind("<Control-f>", lambda e: self.search.focus_set())
         w.bind("<F5>", lambda e: self.refresh())
 
-        top = tk.Frame(w, bg=BG)
-        top.pack(fill="x", padx=px(14), pady=px(12))
+        top = tk.Frame(w, bg=C.HEAD, padx=px(14), pady=px(12))
+        top.pack(fill="x")
         self.btn_rec = button(top, "●  Grabar", self._record, "record", width=11)
         self.btn_rec.pack(side="left")
-        tk.Label(top, text="Tipo de reunión", bg=BG, fg=MUTED, font=SMALL).pack(side="left", padx=(px(16), px(6)))
+        tk.Label(top, text="Tipo de reunión", bg=C.HEAD, fg=C.MUTED, font=SMALL).pack(side="left", padx=(px(16), px(6)))
         self.type = ttk.Combobox(top, state="readonly", width=20, font=FONT)
         self.type.pack(side="left")
         self.type.bind("<<ComboboxSelected>>", self._type_changed)
         button(top, "Ajustes", app.open_settings).pack(side="right")
-        self.hint = tk.Label(top, bg=BG, fg=MUTED, font=SMALL, anchor="w")
+        self.hint = tk.Label(top, bg=C.HEAD, fg=C.MUTED, font=SMALL, anchor="w")
         self.hint.pack(side="left", padx=px(16), fill="x", expand=True)
         self._build_strip(top)
 
-        panes = self.panes = tk.PanedWindow(w, orient="horizontal", bg=LINE, bd=0, sashwidth=1)
+        panes = self.panes = tk.PanedWindow(w, orient="horizontal", bg=C.LINE, bd=0, sashwidth=1)
         panes.pack(fill="both", expand=True)
-        left = tk.Frame(panes, bg=PANEL)
-        tk.Label(left, text="Buscar en tus notas", bg=PANEL, fg=MUTED, font=SMALL, anchor="w").pack(
+        left = tk.Frame(panes, bg=C.PANEL)
+        tk.Label(left, text="Buscar en tus notas", bg=C.PANEL, fg=C.MUTED, font=SMALL, anchor="w").pack(
             fill="x", padx=px(12), pady=(px(10), px(3)))
         self.query = tk.StringVar()
         self.search = ttk.Entry(left, textvariable=self.query, font=FONT)
@@ -118,7 +118,7 @@ class MainWindow:
         self.search.bind("<Down>", lambda e: self.tree.focus_set())
         self.query.trace_add("write", self._typed)
         button(left, "Abrir carpeta de notas", app.open_folder).pack(side="bottom", fill="x", padx=px(12), pady=px(10))
-        box = tk.Frame(left, bg=PANEL)
+        box = tk.Frame(left, bg=C.PANEL)
         box.pack(fill="both", expand=True)
         self.tree = ttk.Treeview(box, show="tree", selectmode="browse")
         self.tree.column("#0", width=px(280))
@@ -137,14 +137,14 @@ class MainWindow:
         self.tree.pack(fill="both", expand=True)
         self.tree.bind("<<TreeviewSelect>>", self._selected)
         self.tree.bind("<Double-1>", lambda e: self._open())
-        self.empty = tk.Frame(box, bg=PANEL)
-        self.empty_text = tk.Label(self.empty, bg=PANEL, fg=MUTED, font=FONT, justify="center", wraplength=px(230))
+        self.empty = tk.Frame(box, bg=C.PANEL)
+        self.empty_text = tk.Label(self.empty, bg=C.PANEL, fg=C.MUTED, font=FONT, justify="center", wraplength=px(230))
         self.empty_text.pack()
         self.empty_clear = button(self.empty, "Borrar búsqueda", self._clear_search)
         panes.add(left, width=px(310), minsize=px(220))
 
-        right = tk.Frame(panes, bg=BG)
-        self.tools = tk.Frame(right, bg=BG)
+        right = tk.Frame(panes, bg=C.BG)
+        self.tools = tk.Frame(right, bg=C.BG)
         self.tools.pack(fill="x", padx=px(20), pady=(px(10), 0))
         self.btn_copy = button(self.tools, "Copiar", self._copy, width=9)  # ancho fijo: «Copiado ✓» no mueve el resto
         self.btn_open = button(self.tools, "Abrir archivo", self._open)
@@ -152,14 +152,14 @@ class MainWindow:
         for b in (self.btn_copy, self.btn_open, self.btn_redo):
             b.pack(side="left", padx=(0, px(8)))
         self._build_welcome(right)
-        body = self.reader = tk.Frame(right, bg=BG)
+        body = self.reader = tk.Frame(right, bg=C.BG)
         body.pack(fill="both", expand=True, pady=(px(8), 0))
-        self.view = v = tk.Text(body, bg=BG, fg=FG, relief="flat", wrap="word", font=(FAMILY, 11), padx=px(22),
+        self.view = v = tk.Text(body, bg=C.BG, fg=C.FG, relief="flat", wrap="word", font=(FAMILY, 11), padx=px(22),
                                 pady=px(8), spacing1=px(3), spacing2=px(6), spacing3=px(4), cursor="arrow", state="disabled",
-                                highlightthickness=px(2), highlightbackground=BG, highlightcolor=ACCENT, width=1, height=1, selectbackground=SELECTED)
+                                highlightthickness=px(2), highlightbackground=C.BG, highlightcolor=C.ACCENT, width=1, height=1, selectbackground=C.SELECTED)
         # El marco de foco es para quien usa el teclado: con el ratón solo distrae.
-        v.bind("<Button-1>", lambda e: v.configure(highlightcolor=BG), add="+")
-        v.bind("<FocusOut>", lambda e: v.configure(highlightcolor=ACCENT), add="+")
+        v.bind("<Button-1>", lambda e: v.configure(highlightcolor=C.BG), add="+")
+        v.bind("<FocusOut>", lambda e: v.configure(highlightcolor=C.ACCENT), add="+")
         bar2 = ttk.Scrollbar(body, command=v.yview)
         v.configure(yscrollcommand=bar2.set)
         bar2.pack(side="right", fill="y")
@@ -168,14 +168,15 @@ class MainWindow:
         v.tag_configure("h2", font=(FAMILY, 13, "bold"), spacing1=px(18))
         v.tag_configure("h3", font=(FAMILY, 11, "bold"), spacing1=px(8))
         v.tag_configure("b", font=(FAMILY, 11, "bold"))
-        v.tag_configure("meta", foreground=MUTED, font=SMALL)
+        v.tag_configure("meta", foreground=C.MUTED, font=SMALL)
         v.tag_configure("li", lmargin1=px(10), lmargin2=px(26))
-        v.tag_configure("done", foreground=MUTED, overstrike=True)
-        v.tag_configure("hit", background="#6b5514")
+        v.tag_configure("done", foreground=C.MUTED, overstrike=True)
+        v.tag_configure("hit", background=C.HIT)
         self._ch = font.Font(root=w, family=FAMILY, size=11).measure("n" * MEASURE)
         v.bind("<Configure>", lambda e: v.tag_configure("measure", rmargin=max(0, e.width - px(48) - self._ch)))
         v.tag_raise("sel")
         panes.add(right, minsize=px(360))
+        title_bar(w)
 
     # --------------------------------------------------------- ventana
     def show(self, path: str | None = None):
@@ -187,8 +188,22 @@ class MainWindow:
         self.win.focus_force()
         self.tree.focus_set()  # las flechas recorren las notas desde el principio
 
+    def restore(self, old: MainWindow):
+        """Continúa donde estaba la ventana anterior (al cambiar de tema)."""
+        self.win.geometry(old.win.geometry())
+        self.query.set(old.query.get())
+        if old.visible:
+            self.refresh(select=str(old.note.path) if old.note else None)
+            self.win.deiconify()
+
+    def destroy(self):
+        if self._search_job:
+            self.win.after_cancel(self._search_job)
+        self.win.destroy()
+
     def hide(self):
         self.win.withdraw()
+        self.app.window_closed()
 
     @property
     def visible(self) -> bool:
@@ -381,31 +396,31 @@ class MainWindow:
 
     def _build_welcome(self, parent: tk.Frame):
         """Primera vez: qué va a pasar y una prueba corta para comprobar el micrófono."""
-        f = self.welcome = tk.Frame(parent, bg=BG)
+        f = self.welcome = tk.Frame(parent, bg=C.BG)
         seconds = self.app.cfg["min_meeting_seconds"]
         for text, fnt, color, gap in (
-                ("Haz una prueba antes de tu próxima reunión", (FAMILY, 16, "bold"), FG, px(10)),
+                ("Haz una prueba antes de tu próxima reunión", (FAMILY, 16, "bold"), C.FG, px(10)),
                 (f"Pulsa «Grabar una prueba», habla más de {seconds} segundos y pulsa «Terminar». "
-                 "Escriba escribirá la nota y la verás aquí.", (FAMILY, 11), FG, px(18))):
-            tk.Label(f, text=text, bg=BG, fg=color, font=fnt, anchor="w", justify="left", wraplength=px(480)).pack(
+                 "Escriba escribirá la nota y la verás aquí.", (FAMILY, 11), C.FG, px(18))):
+            tk.Label(f, text=text, bg=C.BG, fg=color, font=fnt, anchor="w", justify="left", wraplength=px(480)).pack(
                 fill="x", pady=(0, gap))
         self.btn_try = button(f, "Grabar una prueba", self._record, "primary")
         self.btn_try.pack(anchor="w")
         tk.Label(f, text="El audio se procesa en este equipo y se borra al crear la nota, salvo que en Ajustes elijas "
-                 "conservarlo. En una reunión real, avisa a los demás de que vas a grabar.", bg=BG, fg=MUTED, font=FONT,
+                 "conservarlo. En una reunión real, avisa a los demás de que vas a grabar.", bg=C.BG, fg=C.MUTED, font=FONT,
                  anchor="w", justify="left", wraplength=px(480)).pack(fill="x", pady=(px(24), 0))
 
     # ------------------------------------------- franja de estado
     def _build_strip(self, top: tk.Frame):
         """Lo que está pasando ahora: grabación, procesamiento o un fallo con su salida."""
         self._strip_after = top
-        s = self.strip = tk.Frame(self.win, bg=PANEL, padx=px(14), pady=px(8))
-        self.status = tk.Label(s, bg=PANEL, fg=MUTED, font=BOLD, anchor="w")
+        s = self.strip = tk.Frame(self.win, bg=C.PANEL, padx=px(14), pady=px(8))
+        self.status = tk.Label(s, bg=C.PANEL, fg=C.MUTED, font=BOLD, anchor="w")
         self.status.pack(side="left")
-        self.live = tk.Frame(s, bg=PANEL)
+        self.live = tk.Frame(s, bg=C.PANEL)
         self.levels = {}
         for name, text in (("me", "Tú"), ("others", "Otros")):
-            tk.Label(self.live, text=text, bg=PANEL, fg=MUTED, font=SMALL).pack(side="left", padx=(px(14), px(5)))
+            tk.Label(self.live, text=text, bg=C.PANEL, fg=C.MUTED, font=SMALL).pack(side="left", padx=(px(14), px(5)))
             self.levels[name] = ttk.Progressbar(self.live, length=px(56), maximum=1, style=f"{name}.Horizontal.TProgressbar")
             self.levels[name].pack(side="left")
         button(self.live, "Descartar…", self.app.discard).pack(side="right", padx=(px(20), 0))
@@ -424,7 +439,7 @@ class MainWindow:
             return
         if not self.strip.winfo_manager():
             self.strip.pack(fill="x", before=self.panes)
-        self.status.configure(text=text, fg={"rec": RED, "error": RED, "busy": AMBER}[kind])
+        self.status.configure(text=text, fg={"rec": C.RED, "error": C.RED, "busy": C.AMBER}[kind])
         pct = self.app.progress_pct if kind == "busy" else None
         for widget, on, opts in ((self.live, kind == "rec", {"side": "left", "fill": "x", "expand": True}),
                                  (self.work, pct is not None, {"side": "left", "padx": px(14)}),
@@ -488,7 +503,7 @@ class Settings:
     def __init__(self, app, parent: tk.Misc):
         self.app = app
         cfg = app.cfg
-        w = self.win = tk.Toplevel(parent, bg=BG, padx=px(20), pady=px(16))
+        w = self.win = tk.Toplevel(parent, bg=C.BG, padx=px(20), pady=px(16))
         w.withdraw()
         w.title("Ajustes de Escriba")
         w.resizable(False, False)
@@ -496,6 +511,8 @@ class Settings:
         w.protocol("WM_DELETE_WINDOW", self._cancel)
         w.columnconfigure(1, weight=1)
         self.name = tk.StringVar(value=cfg.get("user_name", ""))
+        self.themes = {p["name"]: key for key, p in theme.PALETTES.items()}
+        self.theme = tk.StringVar(value=C.name)
         self.folder = tk.StringVar(value=cfg["notes_dir"])
         current = cfg["whisper"].get("language")
         self.langs = dict(LANGUAGES)
@@ -512,34 +529,38 @@ class Settings:
         first = ttk.Entry(w, textvariable=self.name, font=FONT, width=38)
         first.grid(row=0, column=1, sticky="ew", pady=px(6))
         self._label(1, "Carpeta de notas", "Las notas anteriores no se mueven")
-        row = tk.Frame(w, bg=BG)
+        row = tk.Frame(w, bg=C.BG)
         row.grid(row=1, column=1, sticky="ew")
         self.folder_box = ttk.Entry(row, textvariable=self.folder, font=FONT)
         self.folder_box.pack(side="left", fill="x", expand=True)
         button(row, "Elegir…", self._browse).pack(side="left", padx=(px(6), 0))
-        self.cloud = tk.Label(w, bg=BG, fg=AMBER, font=SMALL, anchor="w", justify="left", wraplength=px(340))
+        self.cloud = tk.Label(w, bg=C.BG, fg=C.AMBER, font=SMALL, anchor="w", justify="left", wraplength=px(340))
         self.cloud.grid(row=2, column=1, sticky="ew")
         self.folder.trace_add("write", self._check_cloud)
         self._label(3, "Idioma de las reuniones", "Fijarlo evita errores si siempre es el mismo")
         ttk.Combobox(w, textvariable=self.lang, values=list(self.langs), state="readonly", font=FONT).grid(
             row=3, column=1, sticky="ew", pady=px(6))
+        self._label(4, "Tema", "Colores de Escriba")
+        ttk.Combobox(w, textvariable=self.theme, values=list(self.themes), state="readonly", font=FONT).grid(
+            row=4, column=1, sticky="ew", pady=px(6))
         for i, (var, text) in enumerate((
                 (self.auto, "Grabar solo al detectar una reunión (Teams, Zoom…)"),
                 (self.browsers, "Detectar también las reuniones en el navegador (Meet)"),
                 (self.login, "Abrir Escriba al iniciar sesión"),
-                (self.audio, "Conservar el audio después de crear la nota")), 4):
+                (self.audio, "Conservar el audio después de crear la nota")), 5):
             box = ttk.Checkbutton(w, text=text, variable=var)
             box.grid(row=i, column=0, columnspan=2, sticky="w", pady=px(4), padx=(px(26) if var is self.browsers else 0, 0))
             if var is self.browsers:
                 self.browsers_box = box
         self.auto.trace_add("write", self._check_auto)
         self._check_auto()
-        foot = tk.Frame(w, bg=BG)
+        foot = tk.Frame(w, bg=C.BG)
         foot.grid(row=9, column=0, columnspan=2, sticky="e", pady=(px(14), 0))
         button(foot, "Cancelar", self._cancel).pack(side="left", padx=px(8))
         button(foot, "Guardar", self._save, "primary").pack(side="left")
         self._initial = self._values()
         self._check_cloud()
+        title_bar(w)
         w.update_idletasks()
         w.deiconify()
         w.lift()
@@ -547,13 +568,13 @@ class Settings:
         first.focus_set()
 
     def _label(self, row: int, title: str, hint: str):
-        f = tk.Frame(self.win, bg=BG)
+        f = tk.Frame(self.win, bg=C.BG)
         f.grid(row=row, column=0, sticky="w", padx=(0, px(18)), pady=px(6))
-        tk.Label(f, text=title, bg=BG, fg=FG, font=BOLD, anchor="w").pack(fill="x")
-        tk.Label(f, text=hint, bg=BG, fg=MUTED, font=SMALL, anchor="w").pack(fill="x")
+        tk.Label(f, text=title, bg=C.BG, fg=C.FG, font=BOLD, anchor="w").pack(fill="x")
+        tk.Label(f, text=hint, bg=C.BG, fg=C.MUTED, font=SMALL, anchor="w").pack(fill="x")
 
     def _values(self) -> tuple:
-        return tuple(v.get() for v in (self.name, self.folder, self.lang, self.auto, self.browsers, self.audio, self.login))
+        return tuple(v.get() for v in (self.name, self.folder, self.lang, self.theme, self.auto, self.browsers, self.audio, self.login))
 
     def _cancel(self):
         if self._values() == self._initial or confirm(
@@ -572,7 +593,7 @@ class Settings:
 
     def _check_cloud(self, *_):
         self._folder_message("⚠ Esta carpeta se sincroniza con la nube: las notas saldrán de tu equipo."
-                             if config.is_cloud_path(self.folder.get()) else "", AMBER)
+                             if config.is_cloud_path(self.folder.get()) else "", C.AMBER)
 
     def _folder_message(self, text: str, color: str):
         self.cloud.configure(text=text, fg=color)
@@ -586,14 +607,14 @@ class Settings:
             folder.mkdir(parents=True, exist_ok=True)
         except OSError as e:  # el error, junto al campo que hay que corregir
             reason = e.strerror or str(e)
-            self._folder_message(f"✕ No se puede usar esta carpeta: {reason}", RED)
+            self._folder_message(f"✕ No se puede usar esta carpeta: {reason}", C.RED)
             self.folder_box.focus_set()
             return
         try:
             if self.login.get() != self.had_login:
                 autostart.enable() if self.login.get() else autostart.disable()
                 self.had_login = self.login.get()
-            self.app.save_settings({"user_name": self.name.get().strip(), "notes_dir": str(folder),
+            self.app.save_settings({"theme": self.themes[self.theme.get()], "user_name": self.name.get().strip(), "notes_dir": str(folder),
                                     "detect_browsers": self.browsers.get(), "keep_audio": self.audio.get(),
                                     "whisper": {"language": self.langs[self.lang.get()]}})
         except Exception as e:  # noqa: BLE001

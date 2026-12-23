@@ -6,6 +6,7 @@ Ollama instalado, se reutiliza ese y no se descarga nada.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import platform
 import shutil
@@ -27,6 +28,7 @@ except ImportError:
 OLLAMA_DIR = DATA_DIR / "ollama"
 OLLAMA_MODELS_DIR = OLLAMA_DIR / "models"
 PORTABLE_URL = "http://127.0.0.1:11435"  # puerto propio: no choca con un Ollama del sistema
+LATEST = "https://github.com/ollama/ollama/releases/latest/download"
 RELEASES_API = "https://api.github.com/repos/ollama/ollama/releases/latest"
 
 
@@ -47,7 +49,30 @@ def is_installed() -> bool:
     return binary_path().exists()
 
 
-def _release_asset(name: str) -> tuple[str, int, str]:
+def _published_sha256(name: str) -> str:
+    """La suma según el archivo que Ollama publica junto a cada versión."""
+    req = urllib.request.Request(f"{LATEST}/sha256sum.txt", headers={"User-Agent": "escriba-installer"})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        for line in r.read().decode().splitlines():
+            digest, _, file = line.partition(" ")
+            if file.strip().removeprefix("./") == name:
+                return digest
+    return ""
+
+
+def _verify(path: Path, sha256: str) -> None:
+    """Va a ejecutarse: si no es exactamente lo publicado, se borra y no se instala."""
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        while chunk := f.read(1 << 20):
+            h.update(chunk)
+    if h.hexdigest() != sha256.lower():
+        path.unlink()
+        raise RuntimeError("La descarga de Ollama está dañada o no se pudo comprobar. Vuelve a intentarlo.")
+
+
+def _release_asset(name: str) -> tuple[str, int, str, str]:
+    """(dirección, tamaño, versión, SHA-256)"""
     try:
         req = urllib.request.Request(RELEASES_API, headers={"Accept": "application/vnd.github+json",
                                                             "User-Agent": "escriba-installer"})
@@ -55,10 +80,11 @@ def _release_asset(name: str) -> tuple[str, int, str]:
             rel = json.loads(r.read())
         for a in rel["assets"]:
             if a["name"] == name:
-                return a["browser_download_url"], int(a["size"]), rel["tag_name"]
+                sha = (a.get("digest") or "").removeprefix("sha256:") or _published_sha256(name)
+                return a["browser_download_url"], int(a["size"]), rel["tag_name"], sha
     except Exception:  # noqa: BLE001
         pass
-    return f"https://github.com/ollama/ollama/releases/latest/download/{name}", 0, "latest"
+    return f"{LATEST}/{name}", 0, "latest", _published_sha256(name)
 
 
 def _download(url: str, dest: Path, size: int, progress) -> None:
@@ -97,14 +123,17 @@ def _prune_gpu_libs(dest: Path) -> int:
 
 def install(keep_gpu_libs: bool, progress=None, log=print) -> Path:
     name = asset_name()
-    url, size, tag = _release_asset(name)
+    url, size, tag, sha = _release_asset(name)
     log(f"Descargando Ollama {tag} ({size / 1e6:.0f} MB)…" if size else f"Descargando Ollama ({name})…")
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     archive = DATA_DIR / name
     if not (archive.exists() and size and archive.stat().st_size == size):  # reutiliza una descarga completa
         part = DATA_DIR / (name + ".part")
         _download(url, part, size, progress)
+        _verify(part, sha)
         part.replace(archive)
+    else:
+        _verify(archive, sha)
     log("Extrayendo…")
     tmp = DATA_DIR / "ollama.new"
     shutil.rmtree(tmp, ignore_errors=True)

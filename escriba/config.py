@@ -109,6 +109,7 @@ DEFAULTS: dict = {
     "user_name": "",
     "notes_dir": str(default_notes_dir()),
     "format": "md",
+    "theme": "verde",  # colores: ver PALETTES en theme.py
     "template": "general",  # tipo de reunión por defecto (ver templates.py)
     "auto_detect": True,  # False = no vigilar el micrófono; grabar solo con el botón "Grabar"
     "apps": _APPS,
@@ -164,6 +165,8 @@ def save(cfg: dict) -> None:
 def ensure_dirs(cfg: dict) -> None:
     for d in (DATA_DIR, SESSIONS_DIR, MODELS_DIR, Path(cfg["notes_dir"])):
         d.mkdir(parents=True, exist_ok=True)
+    if not IS_WIN:  # grabaciones y apuntes: que no los lean otros usuarios del equipo
+        DATA_DIR.chmod(0o700)
 
 
 def get_logger(name: str) -> logging.Logger:

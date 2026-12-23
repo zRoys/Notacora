@@ -7,8 +7,7 @@ from __future__ import annotations
 
 import tkinter as tk
 
-from .theme import (ACCENT, AMBER, BG, BLUE, BOLD, FG, FIELD, FONT, GRAY, GREEN, ICONS, LINE, MUTED, RED, RED_DIM, SMALL,
-                    SYMBOLS, px, reduced_motion)
+from .theme import C, BOLD, FONT, ICONS, SMALL, SYMBOLS, px, reduced_motion, title_bar
 
 KEY = "#010203"  # color que se vuelve transparente (solo Windows)
 W, W_IDLE, H = 348, 150, 44
@@ -53,7 +52,7 @@ class Pill:
             self.rounded = True
         except tk.TclError:  # Linux/macOS: ventana rectangular
             pass
-        self.outer = KEY if self.rounded else BG
+        self.outer = KEY if self.rounded else C.HEAD
         self.win.configure(bg=self.outer)
         self.w, self.h = px(W), px(H)
         try:
@@ -66,12 +65,12 @@ class Pill:
         c.pack()
         self._draw_bg()
         mid = self.h // 2
-        self.dot = c.create_oval(px(14), px(15), px(28), px(29), fill=RED, outline="")
-        self.text = c.create_text(px(38), mid, anchor="w", fill=FG, font=FONT, text="")
+        self.dot = c.create_oval(px(14), px(15), px(28), px(29), fill=C.RED, outline="")
+        self.text = c.create_text(px(38), mid, anchor="w", fill=C.FG, font=FONT, text="")
         # Niveles: arriba tu micrófono, abajo el audio de los demás.
         self.meters = {}
-        for name, y, color in (("me", px(30), GREEN), ("others", px(35), BLUE)):
-            c.create_rectangle(px(39), y, px(39 + 100), y + px(3), fill=LINE, outline="", tags="meter")
+        for name, y, color in (("me", px(30), C.GREEN), ("others", px(35), C.BLUE)):
+            c.create_rectangle(px(39), y, px(39 + 100), y + px(3), fill=C.LINE, outline="", tags="meter")
             self.meters[name] = c.create_rectangle(px(39), y, px(39), y + px(3), fill=color, outline="", tags="meter")
         self.buttons = {}
         self._tip = None
@@ -81,9 +80,13 @@ class Pill:
             x = self.w - px(offset)
             # "live": solo durante la grabación. El menú (more) está siempre: sin él, en pantalla táctil no se llega.
             tag, group = f"btn-{name}", "always" if name == "more" else "live"
-            c.create_rectangle(x - px(18), px(2), x + px(18), self.h - px(2), fill=BG, outline="",
+            right = self.w - self.h // 2 if name == "more" else x + px(18)
+            c.create_rectangle(x - px(18), px(2), right, self.h - px(2), fill=C.HEAD, outline="",
                                tags=(tag, "btn", group))
-            self.buttons[name] = c.create_text(x, mid, fill=FG, font=SYMBOLS, text=symbol, tags=(tag, "btn", group))
+            if name == "more":  # el último llega al borde: su zona de clic sigue la curva para no taparlo
+                c.create_oval(self.w - self.h + px(2), px(2), self.w - px(2), self.h - px(2), fill=C.HEAD, outline="",
+                              tags=(tag, "btn", group))
+            self.buttons[name] = c.create_text(x, mid, fill=C.FG, font=SYMBOLS, text=symbol, tags=(tag, "btn", group))
             c.tag_bind(tag, "<ButtonRelease-1>",
                        lambda e, fn=fn or self._popup, menu=fn is None: self._moved or (fn(e) if menu else fn()))
             c.tag_bind(tag, "<Enter>", lambda e, n=name: self._hover(n, True))
@@ -107,10 +110,13 @@ class Pill:
         c, w, h = self.c, self.w, self.h
         c.delete("bg")
         if self.rounded:
-            c.create_oval(0, 0, h, h, fill=BG, outline=BG, tags="bg")
-            c.create_oval(w - h, 0, w, h, fill=BG, outline=BG, tags="bg")
-            c.create_rectangle(h // 2, 0, w - h // 2, h, fill=BG, outline=BG, tags="bg")
-        c.tag_lower("bg")
+            # Relleno y, debajo, el borde: sin él, una píldora clara se pierde sobre un documento blanco.
+            for part, m, color in (("fill", px(1), C.HEAD), ("border", 0, C.CONTROL)):
+                look = {"fill": color, "outline": color, "tags": ("bg", part)}
+                for x in (m, w - h + m):
+                    c.create_oval(x, m, x + h - 2 * m - 1, h - m - 1, **look)
+                c.create_rectangle(h // 2, m, w - h // 2, h - m - 1, **look)
+                c.tag_lower(part)
 
     def _resize(self, w: int):
         if w == self.w:
@@ -124,7 +130,7 @@ class Pill:
         self.win.geometry(f"{w}x{self.h}+{self.x}+{self.y}")
 
     def _hover(self, name: str, inside: bool):
-        self.c.itemconfigure(self.buttons[name], fill=(RED if name == "stop" else ACCENT) if inside else FG)
+        self.c.itemconfigure(self.buttons[name], fill=(C.RED if name == "stop" else C.ACCENT) if inside else C.FG)
         self._hide_tip()
         if inside:
             self._show_tip("resume" if name == "pause" and self.state == "paused" else name)
@@ -140,7 +146,7 @@ class Pill:
             self._tip = t = tk.Toplevel(self.win)
             t.overrideredirect(True)
             t.attributes("-topmost", True)
-            tk.Label(t, text=TIPS[key], bg=FIELD, fg=FG, font=SMALL, padx=px(8), pady=px(3)).pack()
+            tk.Label(t, text=TIPS[key], bg=C.FIELD, fg=C.FG, font=SMALL, padx=px(8), pady=px(3)).pack()
             t.update_idletasks()
             w, h = t.winfo_reqwidth(), t.winfo_reqheight()
             x, y = clamp(self.x + self.w - w, self.y + self.h + px(6), w, h, screen_area(self.win))
@@ -182,12 +188,12 @@ class Pill:
             self._click = self.on_record
             text = text or "Grabar"
         self._resize(px(W_IDLE if state == "idle" else W))
-        color = {"idle": RED, "recording": RED, "paused": GRAY, "processing": AMBER,
-                 "done": GREEN, "error": RED}[state]
+        color = {"idle": C.RED, "recording": C.RED, "paused": C.GRAY, "processing": C.AMBER,
+                 "done": C.GREEN, "error": C.RED}[state]
         live = state in ("recording", "paused")
         c = self.c
         c.itemconfigure(self.dot, fill=color)
-        c.itemconfigure(self.text, text=text, fill=MUTED if state == "paused" else FG)
+        c.itemconfigure(self.text, text=text, fill=C.MUTED if state == "paused" else C.FG)
         c.coords(self.text, px(38), px(17) if live else self.h // 2)
         c.itemconfigure("live", state="normal" if live else "hidden")
         c.itemconfigure("meter", state="normal" if live else "hidden")
@@ -206,10 +212,20 @@ class Pill:
             x0, y0, _, y1 = self.c.coords(self.meters[name])
             self.c.coords(self.meters[name], x0, y0, x0 + px(100) * v, y1)
 
+    def text_shown(self) -> str:
+        return self.c.itemcget(self.text, "text")
+
+    def click_action(self):
+        return self._click
+
+    def destroy(self):
+        self._hide_tip()
+        self.win.destroy()
+
     def pulse(self):
         if self.state == "recording" and not self._still:
             self._pulse_on = not self._pulse_on
-            self.c.itemconfigure(self.dot, fill=RED if self._pulse_on else RED_DIM)
+            self.c.itemconfigure(self.dot, fill=C.RED if self._pulse_on else C.RED_DIM)
 
     def hide(self):
         self.state, self._click = "hidden", None
@@ -228,23 +244,24 @@ class QuickNotes:
         """`on_save(texto)` devuelve si se pudo guardar."""
         self.on_save, self.pill = on_save, pill
         self._job, self._saved = None, ""
-        w = self.win = tk.Toplevel(root, bg=BG)
+        w = self.win = tk.Toplevel(root, bg=C.BG)
         w.withdraw()
         w.title("Mis apuntes")
         w.attributes("-topmost", True)
         w.protocol("WM_DELETE_WINDOW", self.hide)
         w.bind("<Escape>", lambda e: self.hide())
-        tk.Label(w, text="Escribe lo importante", bg=BG, fg=FG, font=BOLD, anchor="w").pack(
+        tk.Label(w, text="Escribe lo importante", bg=C.BG, fg=C.FG, font=BOLD, anchor="w").pack(
             fill="x", padx=px(12), pady=(px(10), 0))
-        self.help = tk.Label(w, text=self.HELP, bg=BG, fg=MUTED, font=SMALL, anchor="w", justify="left",
+        self.help = tk.Label(w, text=self.HELP, bg=C.BG, fg=C.MUTED, font=SMALL, anchor="w", justify="left",
                              wraplength=px(320))
         self.help.pack(fill="x", padx=px(12))
-        self.box = tk.Text(w, width=1, height=1, bg=FIELD, fg=FG, insertbackground=FG, relief="flat", font=FONT,
+        self.box = tk.Text(w, width=1, height=1, bg=C.FIELD, fg=C.FG, insertbackground=C.FG, relief="flat", font=FONT,
                            wrap="word", padx=px(10), pady=px(8), undo=True, spacing2=px(4), spacing3=px(4),
-                           highlightthickness=px(2), highlightbackground=BG, highlightcolor=ACCENT)
+                           highlightthickness=px(2), highlightbackground=C.BG, highlightcolor=C.ACCENT)
         self.box.bind("<Tab>", lambda e: (self.box.tk_focusNext().focus_set(), "break")[1])
         self.box.pack(fill="both", expand=True, padx=px(12), pady=px(10))
         self.box.bind("<<Modified>>", self._modified)
+        title_bar(w)
 
     def _modified(self, _e=None):
         if self.box.edit_modified():
@@ -269,7 +286,7 @@ class QuickNotes:
             self._saved = text
         else:
             self._job = self.win.after(3000, self.flush)
-        self.help.configure(text=self.HELP if ok else self.FAILED, fg=MUTED if ok else RED)
+        self.help.configure(text=self.HELP if ok else self.FAILED, fg=C.MUTED if ok else C.RED)
         return ok
 
     def reset(self, save: bool = True):
@@ -282,15 +299,27 @@ class QuickNotes:
             self.win.after_cancel(self._job)
             self._job = None
         if not saved:
-            self.help.configure(text=self.LOST, fg=RED)
+            self.help.configure(text=self.LOST, fg=C.RED)
             self.win.deiconify()
             self.win.lift()
             return
-        self.help.configure(text=self.HELP, fg=MUTED)
+        self.help.configure(text=self.HELP, fg=C.MUTED)
         self.box.delete("1.0", "end")
         self.box.edit_reset()
         self._saved = ""
         self.hide()
+
+    def restore(self, old: QuickNotes):
+        """Continúa donde estaba la ventana anterior (al cambiar de tema)."""
+        self.box.insert("1.0", old.text())
+        self._saved = old._saved
+        if old.win.state() == "normal":
+            self.toggle()
+
+    def destroy(self):
+        if self._job:
+            self.win.after_cancel(self._job)
+        self.win.destroy()
 
     def toggle(self):
         if self.win.state() == "normal":

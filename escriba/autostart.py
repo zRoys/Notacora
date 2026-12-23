@@ -51,10 +51,11 @@ def _create(path: Path, command: str) -> Path:
         ps = (
             "$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:ESC_LNK);"
             "$s.TargetPath=$env:ESC_PY;$s.Arguments=$env:ESC_ARGS;"
-            "$s.WorkingDirectory=$env:ESC_DIR;$s.Description='Escriba - notas de reuniones locales';$s.Save()"
+            "$s.WorkingDirectory=$env:ESC_DIR;$s.IconLocation=$env:ESC_ICON;$s.Description='Escriba - notas de reuniones locales';$s.Save()"
         )
         subprocess.run(["powershell", "-NoProfile", "-Command", ps], check=True, capture_output=True,
                        env={**os.environ, "ESC_LNK": str(path), "ESC_PY": py, "ESC_DIR": str(ROOT_DIR),
+                            "ESC_ICON": str(ROOT_DIR / "assets" / "escriba.ico"),
                             "ESC_ARGS": f"-m escriba {command}"})
     elif IS_LINUX:
         path.write_text(

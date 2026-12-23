@@ -20,7 +20,7 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import messagebox
 
-from . import config, sessions, templates, theme
+from . import config, sessions, templates, theme, tray
 from .config import CONFIG_PATH, DATA_DIR, IS_MAC, IS_WIN, SAMPLE_RATE, SESSIONS_DIR, get_logger
 from .detect import meeting_app
 from .recorder import Recorder
@@ -61,12 +61,7 @@ class App:
         self.root.title("Escriba")
         # Con pythonw no hay consola: sin esto, un error en la interfaz no dejaría rastro.
         self.root.report_callback_exception = self._ui_error
-        theme.init(self.root)
         self.auto = bool(self.cfg.get("auto_detect", True))
-        self.pill = Pill(self.root, self.toggle_pause, self.manual_stop, on_record=self.manual_start,
-                         on_note=self.toggle_notes, on_menu=self._fill_menu, position=load_position(),
-                         on_moved=save_position)
-        self.notes = QuickNotes(self.root, self.pill, self._save_user_notes)
         self._cfg_mtime = self._config_mtime()
         self.events: queue.Queue = queue.Queue()
         self.rec: Recorder | None = None
@@ -86,8 +81,30 @@ class App:
         self.writing_since: float | None = None
         self.template = self.cfg.get("template") or templates.DEFAULT
         self._worker_lock = threading.Lock()  # un solo worker a la vez: los modelos ocupan mucha RAM
-        self.window = MainWindow(self)
+        self._build_ui()
         self.settings: Settings | None = None
+        self.tray: tray.Tray | None = None  # se crea al arrancar
+
+    def _build_ui(self):
+        theme.use(self.cfg.get("theme"))
+        theme.init(self.root)
+        self.pill = Pill(self.root, self.toggle_pause, self.manual_stop, on_record=self.manual_start,
+                         on_note=self.toggle_notes, on_menu=self._fill_menu, position=load_ui_state().get("pill"),
+                         on_moved=lambda pos: save_ui_state(pill=pos))
+        self.notes = QuickNotes(self.root, self.pill, self._save_user_notes)
+        self.window = MainWindow(self)
+
+    def _change_theme(self):
+        """Vuelve a crear las ventanas con los colores nuevos, sin perder lo que había en ellas."""
+        self.notes.flush()
+        pill, notes, window = self.pill, self.notes, self.window
+        self._build_ui()
+        if pill.state != "hidden":
+            self.pill.show(pill.state, pill.text_shown(), pill.click_action())
+        self.notes.restore(notes)
+        self.window.restore(window)
+        for old in (pill, notes, window):
+            old.destroy()
 
     def _ui_error(self, *exc):
         log.error("Error en la interfaz", exc_info=exc)
@@ -116,7 +133,7 @@ class App:
         menu.add_checkbutton(label="Detectar reuniones automáticamente", variable=self._auto_var,
                              command=lambda: self.set_auto(self._auto_var.get()))
         menu.add_command(label="Ajustes…", command=self.open_settings)
-        can_quit = self._can_quit()
+        can_quit = self.can_quit()
         menu.add_command(label="Salir de Escriba" if can_quit else "Salir (espera a que termine)",
                          command=self.quit, state="normal" if can_quit else "disabled")
 
@@ -125,6 +142,12 @@ class App:
             open_file(path)
         except OSError as e:
             messagebox.showerror("Escriba", f"No se pudo abrir:\n{e}", parent=self.window.win)
+
+    def window_closed(self):
+        """La primera vez que se cierra la ventana, avisa de que Escriba sigue abierto y dónde."""
+        if self.tray and not load_ui_state().get("tray_tip"):
+            self.tray.notify("Sigo aquí, junto al reloj. Haz clic en el icono para abrirme.")
+            save_ui_state(tray_tip=True)
 
     def open_folder(self):
         self.open_file(self.cfg["notes_dir"])
@@ -142,7 +165,9 @@ class App:
         config.save(disk)
         self._cfg_mtime = self._config_mtime()
         self.cfg = config.merge(self.cfg, changes)
-        if "notes_dir" in changes and self.window.visible:
+        if "theme" in changes and theme.PALETTES.get(changes["theme"], {}).get("name") != theme.C.name:
+            self._change_theme()
+        elif "notes_dir" in changes and self.window.visible:
             self.window.refresh()
 
     def set_template(self, key: str):
@@ -223,6 +248,8 @@ class App:
             self.pill.set_text(self._busy_text())
         if self.window.visible:
             self.window.refresh_state()
+        if self.tray:
+            self.tray.refresh("rec" if self.rec else "busy" if self.processing else "idle", self.auto, self.can_quit())
         while not self.events.empty():
             event = self.events.get()
             try:
@@ -269,21 +296,21 @@ class App:
                 self.rest()
 
     def rest(self):
-        """Píldora en reposo: botón "Grabar" en modo manual, oculta en automático."""
+        """Píldora en reposo: oculta. Solo queda el botón "Grabar" en modo manual si no hay icono junto al reloj."""
         if self.rec is not None:
             return
         if self.foreground:
             self.pill.show("processing", self._busy_text())
-        elif self.auto:
+        elif self.auto or self.tray:
             self.pill.hide()
         else:
             self.pill.show("idle")
 
-    def _can_quit(self) -> bool:
+    def can_quit(self) -> bool:
         return self.rec is None and self.processing == 0
 
     def quit(self):
-        if self._can_quit():
+        if self.can_quit():
             log.info("Escriba cerrado desde el menú")
             self.root.quit()
 
@@ -526,31 +553,37 @@ class App:
         self.rest()
 
     def run(self, show_window: bool = False):
+        self.tray = tray.create(self)
         if self.auto:
             log.info("Escriba iniciado (automático). Vigilando: %s", ", ".join(self.cfg["apps"]))
         else:
-            log.info("Escriba iniciado (manual): graba solo con el botón")
+            log.info("Escriba iniciado (manual): graba solo cuando se le pide")
             self.root.after(300, self.rest)
         if show_window:
             self.root.after(300, self.window.show)
         self.recover()  # antes de poder grabar: aquí ninguna sesión está en curso
         self.root.after(500, self.poll)
         self.root.after(500, self.tick)
-        self.root.mainloop()
+        try:
+            self.root.mainloop()
+        finally:
+            if self.tray:
+                self.tray.stop()  # si no, el icono se queda hasta pasar el ratón por encima
 
 
-def load_position() -> list | None:
+def load_ui_state() -> dict:
     try:
-        return json.loads(UI_STATE.read_text(encoding="utf-8"))["pill"]
-    except (OSError, ValueError, KeyError, TypeError):
-        return None
+        state = json.loads(UI_STATE.read_text(encoding="utf-8"))
+        return state if isinstance(state, dict) else {}
+    except (OSError, ValueError):  # aún no existe o está dañado
+        return {}
 
 
-def save_position(pos: list) -> None:
+def save_ui_state(**changes) -> None:
     try:
-        UI_STATE.write_text(json.dumps({"pill": pos}), encoding="utf-8")
+        UI_STATE.write_text(json.dumps({**load_ui_state(), **changes}), encoding="utf-8")
     except OSError:
-        log.warning("No se pudo guardar la posición de la píldora")
+        log.warning("No se pudo guardar el estado de la interfaz")
 
 
 def single_instance(show: bool = True) -> socket.socket:

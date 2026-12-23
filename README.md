@@ -35,7 +35,7 @@
 
 | | |
 |---|---|
-| 🎙️ **Arranca solo… o cuando tú digas** | **Automático:** detecta cuándo Teams, Zoom, Webex, Slack o Discord abren el micrófono y graba a los ~3 s. **Manual:** no vigila nada y graba solo cuando pulsas el botón flotante **● Grabar**. |
+| 🎙️ **Arranca solo… o cuando tú digas** | **Automático:** detecta cuándo Teams, Zoom, Webex, Slack o Discord abren el micrófono y graba a los ~3 s. **Manual:** no vigila nada y graba solo cuando pulsas **● Grabar**. |
 | 🔒 **100 % local** | El audio y el texto nunca salen de tu equipo. Whisper transcribe y Ollama redacta, ambos en tu PC. |
 | 🧠 **Notas que sirven** | Título automático, resumen por temas, **decisiones**, **pendientes con responsable y fecha**, preguntas abiertas y participantes. |
 | 💻 **Hecho para equipos modestos** | El instalador analiza tu hardware y **elige los modelos según tus especificaciones**. Funciona sin GPU (p. ej. un i5 con 8-16 GB). |
@@ -183,11 +183,12 @@ Se revisó el avance de la migración a AWS y se eligió Athena con límites de 
 ## 🖱️ Uso diario
 
 - **Modo automático** (por defecto): no tienes que hacer nada; entra a la reunión y aparece la píldora.
-- **Modo manual**: Escriba no vigila el micrófono. Queda un botón flotante **● Grabar**; púlsalo para empezar y **⏹** para terminar.
+- **Modo manual**: Escriba no vigila el micrófono. Pulsa **● Grabar** en la ventana o en el menú del icono, y **⏹** para terminar.
+- **Icono junto al reloj** (Windows): un clic abre la ventana; con el botón derecho puedes grabar, cambiar de modo o salir. Se pone rojo al grabar. Si no lo ves, está tras la flecha **^**: arrástralo a la barra para dejarlo fijo. En Linux, el modo manual muestra en su lugar un botón flotante.
 - **Abrir Escriba**: acceso directo **Escriba** en el menú Inicio (o de aplicaciones). Muestra tus notas; si ya estaba abierto, trae su ventana al frente.
 - **✎ Mis apuntes**: escribe durante la reunión; se guarda solo. **Tipo de reunión**: General, Seguimiento, Uno a uno, Cliente, Entrevista o Clase; cambia en qué se fija el resumen.
 - **Rehacer resumen…**: vuelve a resumir una nota guardada con otro tipo de reunión. Crea una nota nueva; la original no se toca.
-- **⋯** en la píldora (o clic derecho): ver las notas, tipo de reunión, descartar la grabación, *detección automática*, ajustes o salir. En modo automático la píldora solo aparece durante la grabación; si no la ves, usa `python -m escriba modo manual`.
+- **⋯** en la píldora (o clic derecho): ver las notas, tipo de reunión, descartar la grabación, *detección automática*, ajustes o salir. La píldora solo aparece al grabar, procesar o avisar de algo.
 - **⏸** pausa / **▶** reanuda · **⏹** detiene (no vuelve a grabar hasta que acabe esa reunión). La píldora se puede arrastrar y recuerda su sitio.
 - Las dos barras bajo el tiempo son el volumen de **tu micrófono** (verde) y de **los demás** (azul).
 - Al colgar muestra el progreso y luego **"✓ título"**: haz clic para leer la nota. Si algo falla, el aviso se queda hasta que pulses **Reintentar**; el audio sigue guardado.
@@ -211,6 +212,7 @@ Lo habitual (nombre, carpeta, idioma, detección, arranque) se cambia en **Ajust
 | Clave | Para qué |
 |---|---|
 | `user_name` | tu nombre en las notas, en lugar de "Yo" |
+| `theme` | Colores: `verde` (por defecto), `cielo`, `lavanda`, `durazno`, `bosque` (verde oscuro) u `oscuro`. También en Ajustes |
 | `auto_detect` | `true` = detectar reuniones solo · `false` = modo manual, solo con el botón **● Grabar** (se aplica sin reiniciar) |
 | `notes_dir`, `format` | dónde y en qué formato (`md` / `txt`) se guardan las notas |
 | `apps`, `detect_browsers` | qué apps cuentan como reunión; el navegador (Meet/Teams web) es opcional |

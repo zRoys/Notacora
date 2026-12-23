@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -113,11 +114,15 @@ class Ollama:
         self.cfg = cfg_llm
         self.url = cfg_llm["url"].rstrip("/")
         self._proc: subprocess.Popen | None = None
+        # Un proxy del sistema recibiría la transcripción aunque el servidor esté en este mismo equipo.
+        local = urllib.parse.urlsplit(self.url).hostname in ("127.0.0.1", "localhost", "::1")
+        handlers = [urllib.request.ProxyHandler({})] if local else []
+        self._open = urllib.request.build_opener(*handlers).open
 
     # --- ciclo de vida
     def is_up(self) -> bool:
         try:
-            with urllib.request.urlopen(self.url + "/api/version", timeout=2):
+            with self._open(self.url + "/api/version", timeout=2):
                 return True
         except Exception:  # noqa: BLE001
             return False
@@ -177,12 +182,12 @@ class Ollama:
     def _post(self, path: str, body: dict, timeout: int = 1800) -> dict:
         req = urllib.request.Request(self.url + path, data=json.dumps(body).encode(),
                                      headers={"Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=timeout) as r:
+        with self._open(req, timeout=timeout) as r:
             return json.loads(r.read())
 
     def has_model(self, model: str) -> bool:
         try:
-            with urllib.request.urlopen(self.url + "/api/tags", timeout=5) as r:
+            with self._open(self.url + "/api/tags", timeout=5) as r:
                 names = {m["name"] for m in json.loads(r.read()).get("models", [])}
         except Exception:  # noqa: BLE001
             return False
@@ -191,7 +196,7 @@ class Ollama:
     def pull(self, model: str, progress=None) -> None:
         req = urllib.request.Request(self.url + "/api/pull", data=json.dumps({"model": model}).encode(),
                                      headers={"Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=7200) as r:
+        with self._open(req, timeout=7200) as r:
             for line in r:
                 if not line.strip():
                     continue

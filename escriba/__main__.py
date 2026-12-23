@@ -263,7 +263,7 @@ def cmd_setup(args) -> int:
     if cfg["auto_detect"]:
         say("\nEscriba está corriendo. Entra a una reunión de Teams/Zoom y aparecerá la píldora de grabación.")
     else:
-        say("\nEscriba está corriendo en modo manual. Pulsa el botón flotante «Grabar» para empezar y ⏹ para terminar.")
+        say("\nEscriba está corriendo en modo manual. Pulsa «Grabar» en su ventana o en el icono junto al reloj.")
     say(f"Notas: {cfg['notes_dir']}\nLog:   {config.LOG_PATH}")
     return 0
 
@@ -337,7 +337,7 @@ def cmd_mode(args) -> int:
         ("graba solo al detectar una reunión." if auto else
          "no vigila el micrófono; graba solo con el botón flotante «Grabar»."))
     if not args.mode:
-        say("Cambiar: python -m escriba modo auto | manual   (o clic derecho en la píldora)")
+        say("Cambiar: python -m escriba modo auto | manual   (o en Ajustes)")
     return 0
 
 
