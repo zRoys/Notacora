@@ -20,6 +20,11 @@ HEADINGS = {
 META_RE = re.compile(r"^<!-- escriba: (\{.*\}) -->\n?", re.M)
 
 
+def meta_comment(info: dict) -> str:
+    packed = json.dumps(info, ensure_ascii=False).replace("--", "\\u002d\\u002d")
+    return f"<!-- escriba: {packed} -->"
+
+
 def fmt_ts(sec: float) -> str:
     sec = int(sec)
     h, m, s = sec // 3600, sec % 3600 // 60, sec % 60
@@ -117,8 +122,7 @@ def render(notes: dict, segments: list[dict], meta: dict, lang: str, fmt: str = 
         info = {k: meta[k] for k in ("start", "duration", "app", "template", "me") if meta.get(k)}
         if re.search(r"^## ", meta.get("user_notes") or "", re.M):  # un título suyo cortaría la sección al releerla
             info["user_notes"] = meta["user_notes"]
-        packed = json.dumps({**info, "lang": lang}, ensure_ascii=False).replace("--", "\\u002d\\u002d")
-        L += ["", f"<!-- escriba: {packed} -->"]
+        L += ["", meta_comment({**info, "lang": lang})]
     else:
         sec(h["transcript"])
         L += [f"[{fmt_ts(s['start'])}] {s['who']}: {s['text']}" for s in segments]

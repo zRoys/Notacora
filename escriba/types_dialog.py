@@ -6,7 +6,7 @@ from tkinter import ttk
 
 from . import templates
 from .config import get_logger
-from .theme import C, BOLD, FONT, SMALL, button, px, title_bar
+from .theme import C, BOLD, FONT, SMALL, button, px, text_box, title_bar
 
 log = get_logger("types_dialog")
 FIXED, FREE = "Con apartados", "Formato libre: escribo yo el prompt"
@@ -92,22 +92,7 @@ class TypesDialog:
         return box
 
     def _text(self, height: int) -> tk.Text:
-        box = tk.Frame(self.form, bg=C.BG)
-        t = tk.Text(box, height=height, width=10, wrap="word", undo=True, bg=C.FIELD, fg=C.FG, insertbackground=C.FG,
-                    selectbackground=C.SELECTED, selectforeground=C.FG, relief="flat", font=FONT, padx=px(8), pady=px(6),
-                    highlightthickness=1, highlightbackground=C.CONTROL, highlightcolor=C.ACCENT)
-        bar = ttk.Scrollbar(box, command=t.yview)
-        t.configure(yscrollcommand=bar.set)
-        bar.pack(side="right", fill="y")
-        t.pack(side="left", fill="both", expand=True)
-
-        def leave(e):  # Tab pasa al campo siguiente, como en el resto del formulario
-            (e.widget.tk_focusPrev() if e.state & 1 else e.widget.tk_focusNext()).focus_set()
-            return "break"
-
-        t.bind("<Tab>", leave)
-        t.bind("<Shift-Tab>", leave)
-        return t
+        return text_box(self.form, height)
 
     @staticmethod
     def _put(box: tk.Text, text: str):

@@ -20,11 +20,12 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import messagebox
 
-from . import config, sessions, templates, theme, tray
+from . import config, library, sessions, templates, theme, tray
 from .config import CONFIG_PATH, DATA_DIR, IS_MAC, IS_WIN, SAMPLE_RATE, SESSIONS_DIR, get_logger
 from .detect import meeting_app
 from .recorder import Recorder
 from .ui import Pill, QuickNotes, recording_label
+from .edit_dialog import EditDialog
 from .window import MainWindow, Settings, confirm
 
 log = get_logger("app")
@@ -52,6 +53,8 @@ def console_python() -> str:
 
 
 class App:
+    editor: EditDialog | None = None  # la nota que se está corrigiendo
+
     def __init__(self, cfg: dict | None = None):
         self.cfg = cfg or config.load()
         config.ensure_dirs(self.cfg)
@@ -158,6 +161,14 @@ class App:
             self.settings.win.focus_force()
         else:
             self.settings = Settings(self, self.root)
+
+    def edit_note(self, note: library.Note):
+        if self.editor and self.editor.win.winfo_exists():  # una a la vez: puede tener cambios sin guardar
+            self.editor.win.deiconify()
+            self.editor.win.lift()
+            self.editor.win.focus_force()
+        else:
+            self.editor = EditDialog(self, note, confirm)
 
     def save_settings(self, changes: dict):
         """Escribe solo lo que cambió, sobre lo que haya en disco. El worker relee la configuración."""
@@ -310,7 +321,9 @@ class App:
         return self.rec is None and self.processing == 0
 
     def quit(self):
-        if self.can_quit():
+        if self.can_quit() and self.editor and self.editor.win.winfo_exists() and not self.editor.close():
+            return
+        if self.can_quit():  # con la pregunta abierta pudo empezar una reunión
             log.info("Escriba cerrado desde el menú")
             if self.settings and self.settings.models:
                 self.settings.models.close()  # corta una descarga y apaga Ollama

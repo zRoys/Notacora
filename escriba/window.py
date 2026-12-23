@@ -88,9 +88,10 @@ class MainWindow:
         w.withdraw()
         w.title("Escriba")
         w.geometry(f"{px(960)}x{px(620)}")
-        w.minsize(px(720), px(420))
+        w.minsize(px(790), px(420))
         w.protocol("WM_DELETE_WINDOW", self.hide)
         w.bind("<Control-f>", lambda e: self.search.focus_set())
+        w.bind("<Control-e>", lambda e: self._edit())
         w.bind("<F5>", lambda e: self.refresh())
 
         top = tk.Frame(w, bg=C.HEAD, padx=px(14), pady=px(12))
@@ -148,9 +149,10 @@ class MainWindow:
         self.tools = tk.Frame(right, bg=C.BG)
         self.tools.pack(fill="x", padx=px(20), pady=(px(10), 0))
         self.btn_copy = button(self.tools, "Copiar", self._copy, width=9)  # ancho fijo: «Copiado ✓» no mueve el resto
+        self.btn_edit = button(self.tools, "Editar", self._edit)
         self.btn_open = button(self.tools, "Abrir archivo", self._open)
         self.btn_redo = button(self.tools, "Rehacer resumen…", self._redo_menu)
-        for b in (self.btn_copy, self.btn_open, self.btn_redo):
+        for b in (self.btn_copy, self.btn_edit, self.btn_open, self.btn_redo):
             b.pack(side="left", padx=(0, px(8)))
         self._build_welcome(right)
         body = self.reader = tk.Frame(right, bg=C.BG)
@@ -484,6 +486,10 @@ class MainWindow:
     def _open(self):
         if self.note:
             self.app.open_file(str(self.note.path))
+
+    def _edit(self):
+        if self.note:
+            self.app.edit_note(self.note)
 
     def _copy(self):
         self.win.clipboard_clear()

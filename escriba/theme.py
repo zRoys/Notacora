@@ -163,3 +163,23 @@ def button(parent, text: str, command, kind: str = "", **kw) -> tk.Button:
     b.bind("<Enter>", lambda e: b["state"] == "normal" and b.configure(bg=hover), add="+")
     b.bind("<Leave>", lambda e: b.configure(bg=bg), add="+")
     return b
+
+
+def text_box(parent, height: int) -> tk.Text:
+    """Campo de varias líneas con barra; se coloca con `.master`."""
+    box = tk.Frame(parent, bg=C.BG)
+    t = tk.Text(box, height=height, width=10, wrap="word", undo=True, bg=C.FIELD, fg=C.FG, insertbackground=C.FG,
+                selectbackground=C.SELECTED, selectforeground=C.FG, relief="flat", font=FONT, padx=px(8), pady=px(6),
+                highlightthickness=1, highlightbackground=C.CONTROL, highlightcolor=C.ACCENT)
+    bar = ttk.Scrollbar(box, command=t.yview)
+    t.configure(yscrollcommand=bar.set)
+    bar.pack(side="right", fill="y")
+    t.pack(side="left", fill="both", expand=True)
+
+    def leave(e):  # Tab pasa al campo siguiente, como en el resto del formulario
+        (e.widget.tk_focusPrev() if e.state & 1 else e.widget.tk_focusNext()).focus_set()
+        return "break"
+
+    t.bind("<Tab>", leave)
+    t.bind("<Shift-Tab>", leave)
+    return t

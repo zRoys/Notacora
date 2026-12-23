@@ -191,6 +191,7 @@ Se revisó el avance de la migración a AWS y se eligió Athena con límites de 
 - **Icono junto al reloj** (Windows): un clic abre la ventana; con el botón derecho puedes grabar, cambiar de modo o salir. Se pone rojo al grabar. Si no lo ves, está tras la flecha **^**: arrástralo a la barra para dejarlo fijo. En Linux, el modo manual muestra en su lugar un botón flotante.
 - **Abrir Escriba**: acceso directo **Escriba** en el menú Inicio (o de aplicaciones). Muestra tus notas; si ya estaba abierto, trae su ventana al frente.
 - **✎ Mis apuntes**: escribe durante la reunión; se guarda solo. **Tipo de reunión**: General, Seguimiento, Uno a uno, Cliente, Entrevista o Clase; cambia en qué se fija el resumen.
+- **Editar** (Ctrl+E): corrige o añade texto en la nota y en la transcripción, y guarda con Ctrl+S. Si después rehaces el resumen, usa la transcripción corregida.
 - **Rehacer resumen…**: vuelve a resumir una nota guardada con otro tipo de reunión. Crea una nota nueva; la original no se toca.
 - **⋯** en la píldora (o clic derecho): ver las notas, tipo de reunión, descartar la grabación, *detección automática*, ajustes o salir. La píldora solo aparece al grabar, procesar o avisar de algo.
 - **⏸** pausa / **▶** reanuda · **⏹** detiene (no vuelve a grabar hasta que acabe esa reunión). La píldora se puede arrastrar y recuerda su sitio.

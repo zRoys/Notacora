@@ -111,3 +111,42 @@ def test_pill_stays_on_screen():
 
     assert clamp(5000, -40, 276, 44, (0, 0, 1920, 1080)) == (1644, 0)
     assert clamp(-1500, 100, 276, 44, (-1920, 0, 3840, 1080)) == (-1500, 100)  # monitor a la izquierda
+
+
+@pytest.mark.parametrize("fmt", ["md", "txt"])
+def test_edit_note_and_transcript(tmp_path, fmt):
+    path = notes.save(notes.render(DATA, SEGS, META, "es", fmt), DATA["title"], META, tmp_path, fmt)
+    n = library.read(path)
+    body = library.body(n.text)
+    assert library.edited(n.text, body, library.transcript(n.text)) == library.edited(n.text, body) == n.text
+    said = library.transcript(n.text).replace("empezamos", "empecemos") + "\ny plazos\n[1:02:00] Ana: Adiós"
+    assert library.replace(path, library.edited(n.text, body.replace("Migración", "Mudanza") + "\nAñadido", said), n.text)
+    new = library.read(path)
+    assert new.title == "Mudanza a AWS" and "Añadido" in library.body(new.text)
+    assert [s["text"] for s in library.segments(new.text)] == ["Hola: empecemos", "Revisión de costos y plazos", "Adiós"]
+    assert library.metadata(new) == library.metadata(n) and new.open_tasks == 2
+    assert not library.replace(path, "x", n.text) and library.read(path).text == new.text  # cambió: no se pisa
+    assert [p.name for p in tmp_path.iterdir()] == [path.name]
+
+
+def test_edit_rejects_what_could_not_be_read_back():
+    text = notes.render(DATA, SEGS, META, "es")
+    for body, said in (("  ", None), ("# T\n\n---\n\n<details>\nx", None), ("# T", "sin minuto"), ("# T", "[00:03] Roy")):
+        with pytest.raises(ValueError):
+            library.edited(text, body, said)
+
+
+def test_edited_user_notes_with_headings_reach_redo():
+    text = notes.render(DATA, SEGS, {**META, "user_notes": "uno\n## Mío\ndos -- fin"}, "es")
+    new = library.edited(text, library.body(text).replace("dos", "tres"))
+    assert library.user_notes(new) == "uno\n## Mío\ntres -- fin"
+    gone = library.edited(text, "# T\n\n## Resumen\nx")
+    assert library.user_notes(gone) == "" and library.segments(gone) == SEGS
+
+
+def test_edit_keeps_line_endings_and_bom(tmp_path):
+    p = tmp_path / "2026-12-18 1030 - T.md"
+    p.write_bytes(b"\xef\xbb\xbf# T\r\nuno\r\n")
+    n = library.read(p)
+    assert library.replace(p, library.edited(n.text, "# T\ndos"), n.text)
+    assert p.read_bytes() == b"\xef\xbb\xbf# T\r\ndos\r\n"

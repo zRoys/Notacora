@@ -7,13 +7,14 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import os
 import re
 import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
 from .config import get_logger
-from .notes import HEADINGS, META_RE
+from .notes import HEADINGS, META_RE, meta_comment
 
 log = get_logger("library")
 _warned: set[Path] = set()  # la carpeta se relee a menudo: un aviso por archivo basta
@@ -172,4 +173,104 @@ def toggle_task(path: Path, index: int, expected: str) -> bool:
     a, b = m.span(2)
     lines[index] = lines[index][:a] + ("x" if m[2] == " " else " ") + lines[index][b:]
     path.write_bytes("\n".join(lines).encode("utf-8"))
+    return True
+
+
+# ------------------------------------------------------------------ edición
+def _tail(text: str) -> str:
+    """Lo que sigue a `body`: la transcripción, sin los metadatos."""
+    text = META_RE.sub("", text)
+    return text[len(body(text)) - 1:]
+
+
+def _transcript_span(rows: list[str]) -> tuple[int, int]:
+    hits = [i for i, ln in enumerate(rows) if _LINE.match(ln)]
+    return (hits[0], hits[-1] + 1) if hits else (0, 0)
+
+
+def transcript(text: str) -> str:
+    """La transcripción para editarla: una intervención por línea, sin marcas de formato."""
+    rows = lines(_tail(text))
+    a, b = _transcript_span(rows)
+    return "\n".join(f"[{m[1]}] {m[2]}: {m[3].strip()}" if (m := _LINE.match(ln)) else ln.strip()
+                     for ln in rows[a:b] if ln.strip())
+
+
+def _parse_transcript(text: str) -> list[list[str]]:
+    """[minuto, quién, texto] de cada intervención. Una línea sin minuto continúa la anterior."""
+    out: list[list[str]] = []
+    for ln in filter(None, (ln.strip() for ln in lines(text))):
+        if m := _LINE.match(ln + " "):
+            out.append([m[1], m[2], m[3].strip()])
+        elif not out or re.match(r"\**\[\d", ln):
+            raise ValueError(f"En la transcripción, escribe «[00:00] Nombre: texto» en: {ln[:40]}")
+        else:
+            out[-1][2] = f"{out[-1][2]} {ln}".strip()
+    return out
+
+
+def _edited_user_notes(old: str, new: str, typed: str) -> str | None:
+    """Los apuntes dentro del texto editado. Con títulos propios, su final es el apartado que los seguía."""
+    before, found, after = old.partition(typed)
+    rows = lines(new)
+    start = _heading_index(rows, "mine")
+    if not found or start is None:
+        return None
+    rest = [ln for ln in lines(after) if ln.strip()]
+    if not rest:
+        return "\n".join(rows[start + 1:]).strip()
+    ends = [i for i, ln in enumerate(rows) if i > start and ln == rest[0]]
+    n = rest.count(rest[0])
+    return "\n".join(rows[start + 1:ends[-n]]).strip() if len(ends) >= n else None
+
+
+def edited(text: str, new_body: str, new_transcript: str | None = None) -> str:
+    """La nota con otro contenido y los mismos metadatos. `new_transcript` None = no cambia.
+
+    ValueError, con un mensaje para el usuario, si el resultado no se podría volver a leer igual.
+    """
+    new_body = new_body.strip("\n").rstrip()
+    if not new_body.strip():
+        raise ValueError("La nota no puede quedar vacía: escribe al menos el título")
+    tail = _tail(text)
+    expected = segments(text)
+    if new_transcript is not None:
+        parsed = _parse_transcript(new_transcript)
+        rows = lines(tail)
+        a, b = _transcript_span(rows)
+        md = rows[a].startswith("**")
+        rows[a:b] = [f"**[{ts}] {who}:** {said}  " if md else f"[{ts}] {who}: {said}" for ts, who, said in parsed]
+        tail = "\n".join(rows)
+        expected = [{"start": _seconds(ts), "who": who, "text": said} for ts, who, said in parsed]
+    comment = ""
+    if m := META_RE.search(text):
+        comment = m[0]
+        try:
+            info = json.loads(m[1])
+        except ValueError:  # dañados: se dejan como estaban
+            info = {}
+        if info.get("user_notes"):  # copia de los apuntes: debe seguir a lo que se ve
+            typed = _edited_user_notes(body(text), new_body, info.pop("user_notes"))
+            comment = meta_comment({**info, **({"user_notes": typed} if typed else {})}) + "\n"
+    new = new_body + (tail or "\n") + comment
+    if body(new) != new_body + "\n" or segments(new) != expected:
+        raise ValueError("Hay una línea que Escriba usa para separar la transcripción; cámbiala o bórrala")
+    return new
+
+
+def replace(path: Path, text: str, expected: str | None = None) -> bool:
+    """Guarda la nota entera, o nada. Con `expected`, False si el archivo ya no contiene ese texto."""
+    raw = path.read_bytes()
+    current = raw.decode("utf-8-sig")
+    if expected is not None and current.replace("\r\n", "\n").replace("\r", "\n") != expected:
+        return False
+    if "\r\n" in current:
+        text = text.replace("\n", "\r\n")
+    data = text.encode("utf-8-sig" if raw.startswith(b"\xef\xbb\xbf") else "utf-8")
+    tmp = path.with_name(path.name + ".tmp")
+    try:
+        tmp.write_bytes(data)
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
     return True
