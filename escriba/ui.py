@@ -52,7 +52,7 @@ class Pill:
             self.rounded = True
         except tk.TclError:  # Linux/macOS: ventana rectangular
             pass
-        self.outer = KEY if self.rounded else C.HEAD
+        self.outer = KEY if self.rounded else C.PANEL
         self.win.configure(bg=self.outer)
         self.w, self.h = px(W), px(H)
         try:
@@ -81,10 +81,10 @@ class Pill:
             # "live": solo durante la grabación. El menú (more) está siempre: sin él, en pantalla táctil no se llega.
             tag, group = f"btn-{name}", "always" if name == "more" else "live"
             right = self.w - self.h // 2 if name == "more" else x + px(18)
-            c.create_rectangle(x - px(18), px(2), right, self.h - px(2), fill=C.HEAD, outline="",
+            c.create_rectangle(x - px(18), px(2), right, self.h - px(2), fill=C.PANEL, outline="",
                                tags=(tag, "btn", group))
             if name == "more":  # el último llega al borde: su zona de clic sigue la curva para no taparlo
-                c.create_oval(self.w - self.h + px(2), px(2), self.w - px(2), self.h - px(2), fill=C.HEAD, outline="",
+                c.create_oval(self.w - self.h + px(2), px(2), self.w - px(2), self.h - px(2), fill=C.PANEL, outline="",
                               tags=(tag, "btn", group))
             self.buttons[name] = c.create_text(x, mid, fill=C.FG, font=SYMBOLS, text=symbol, tags=(tag, "btn", group))
             c.tag_bind(tag, "<ButtonRelease-1>",
@@ -111,7 +111,7 @@ class Pill:
         c.delete("bg")
         if self.rounded:
             # Relleno y, debajo, el borde: sin él, una píldora clara se pierde sobre un documento blanco.
-            for part, m, color in (("fill", px(1), C.HEAD), ("border", 0, C.CONTROL)):
+            for part, m, color in (("fill", px(1), C.PANEL), ("border", 0, C.CONTROL)):
                 look = {"fill": color, "outline": color, "tags": ("bg", part)}
                 for x in (m, w - h + m):
                     c.create_oval(x, m, x + h - 2 * m - 1, h - m - 1, **look)

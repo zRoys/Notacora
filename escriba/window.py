@@ -128,8 +128,8 @@ class MainWindow:
         top = tk.Frame(w, bg=C.HEAD, padx=px(14), pady=px(10))
         top.pack(fill="x")
         logo(top).pack(side="left")
-        tk.Label(top, text="Notacora", bg=C.HEAD, fg=C.FG, font=(FAMILY, 14, "bold")).pack(side="left", padx=(px(8), 0))
-        tk.Frame(top, bg=C.LINE, width=1).pack(side="left", fill="y", padx=px(16))
+        tk.Label(top, text="Notacora", bg=C.HEAD, fg=C.HEAD_FG, font=(FAMILY, 14, "bold")).pack(side="left", padx=(px(8), 0))
+        tk.Frame(top, bg=C.HEAD_LINE, width=1).pack(side="left", fill="y", padx=px(16))
         self.btn_rec = button(top, "●  Grabar", self._record, "record", width=11)
         self.btn_rec.pack(side="left")
         self.type = ttk.Combobox(top, state="readonly", width=18, height=20, font=FONT)
@@ -140,7 +140,7 @@ class MainWindow:
         button(top, "" if gear else "Ajustes", app.open_settings, "flat", "settings").pack(side="right")
         state = tk.Frame(top, bg=C.HEAD)
         state.pack(side="right", padx=px(10))
-        self.hint = tk.Label(state, bg=C.HEAD, fg=C.MUTED, font=SMALL)
+        self.hint = tk.Label(state, bg=C.HEAD, fg=C.HEAD_MUTED, font=SMALL)
         self.hint.pack(side="right")
         self.dot = tk.Canvas(state, width=px(8), height=px(8), bg=C.HEAD, highlightthickness=0)
         self.dot.create_oval(0, 0, px(8) - 1, px(8) - 1, outline="", tags="dot")
@@ -333,7 +333,7 @@ class MainWindow:
     def _set_filter(self, key: str):
         self.filter = key
         on = key != "all"
-        self.btn_filter.configure(fg=C.ACCENT if on else C.FG, image=icon("filter", C.ACCENT if on else C.FG))
+        self.btn_filter.configure(fg=C.ACCENT if on else C.FG, image=icon("filter", C.ACCENT if on else C.ICON))
 
     def _filter_menu(self):
         menu = tk.Menu(self.win, tearoff=0)
@@ -591,7 +591,7 @@ class MainWindow:
         text, kind = self.app.status()
         put(self.hint, text="" if kind else text or "Detección automática desactivada")
         notice = bool(kind or self.app.notice)  # un aviso ocupa el sitio del indicador
-        color = C.HEAD if notice else C.GREEN if self.app.auto else C.DISABLED
+        color = C.HEAD if notice else C.HEAD_MARK if self.app.auto else C.HEAD_LINE
         if color != self._dot_color:
             self._dot_color = color
             self.dot.itemconfigure("dot", fill=color)
@@ -675,7 +675,8 @@ class MainWindow:
 class Settings:
     """Los ajustes de uso diario; el resto sigue en config.json."""
 
-    def __init__(self, app, parent: tk.Misc):
+    def __init__(self, app, parent: tk.Misc, old: Settings | None = None):
+        """`old`: los ajustes abiertos con el tema anterior; se sigue donde estaban."""
         self.app = app
         cfg = app.cfg
         w = self.win = tk.Toplevel(parent, bg=C.BG, padx=px(20), pady=px(16))
@@ -700,51 +701,59 @@ class Settings:
         self.had_login = autostart.entry_path().exists()
         self.login = tk.BooleanVar(value=self.had_login)
 
-        self._label(0, "Tu nombre", "Sustituye a «Yo» en las notas")
+        self._label(0, "Detección automática", "Vigila el micrófono y graba sola")
+        box = tk.Frame(w, bg=C.BG)
+        box.grid(row=0, column=1, sticky="w", pady=px(6))
+        ttk.Checkbutton(box, text="Grabar al detectar una reunión (Teams, Zoom…)", variable=self.auto).pack(anchor="w")
+        self.browsers_box = ttk.Checkbutton(box, text="También en el navegador (Meet)", variable=self.browsers)
+        self.browsers_box.pack(anchor="w", padx=(px(26), 0), pady=(px(6), 0))
+        self._label(1, "Tu nombre", "Sustituye a «Yo» en las notas")
         first = ttk.Entry(w, textvariable=self.name, font=FONT, width=38)
-        first.grid(row=0, column=1, sticky="ew", pady=px(6))
-        self._label(1, "Carpeta de notas", "Las notas anteriores no se mueven")
+        first.grid(row=1, column=1, sticky="ew", pady=px(6))
+        self._label(2, "Carpeta de notas", "Las notas anteriores no se mueven")
         row = tk.Frame(w, bg=C.BG)
-        row.grid(row=1, column=1, sticky="ew")
+        row.grid(row=2, column=1, sticky="ew")
         self.folder_box = ttk.Entry(row, textvariable=self.folder, font=FONT)
         self.folder_box.pack(side="left", fill="x", expand=True)
         button(row, "Elegir…", self._browse).pack(side="left", padx=(px(6), 0))
         self.cloud = tk.Label(w, bg=C.BG, fg=C.AMBER, font=SMALL, anchor="w", justify="left", wraplength=px(340))
-        self.cloud.grid(row=2, column=1, sticky="ew")
+        self.cloud.grid(row=3, column=1, sticky="ew")
         self.folder.trace_add("write", self._check_cloud)
-        self._label(3, "Idioma de las reuniones", "Fijarlo evita errores si siempre es el mismo")
+        self._label(4, "Idioma de las reuniones", "Fijarlo evita errores si siempre es el mismo")
         ttk.Combobox(w, textvariable=self.lang, values=list(self.langs), state="readonly", font=FONT).grid(
-            row=3, column=1, sticky="ew", pady=px(6))
-        self._label(4, "Tema", "Colores de Notacora")
-        ttk.Combobox(w, textvariable=self.theme, values=list(self.themes), state="readonly", font=FONT).grid(
             row=4, column=1, sticky="ew", pady=px(6))
-        self._label(5, "Modelo de resumen", "En tu equipo o por internet")
+        self._label(5, "Tema", "Se aplica al elegirlo")
+        themes = ttk.Combobox(w, textvariable=self.theme, values=list(self.themes), state="readonly", font=FONT)
+        themes.grid(row=5, column=1, sticky="ew", pady=px(6))
+        themes.bind("<<ComboboxSelected>>", self._theme_picked)
+        self._label(6, "Modelo de resumen", "En tu equipo o por internet")
         self.models: model_dialog.ModelDialog | None = None
         row = tk.Frame(w, bg=C.BG)
-        row.grid(row=5, column=1, sticky="ew", pady=px(6))
+        row.grid(row=6, column=1, sticky="ew", pady=px(6))
         button(row, "Cambiar…", self._change_model).pack(side="right", padx=(px(6), 0))
         self.model = tk.Label(row, bg=C.BG, fg=C.FG, font=FONT, anchor="w", justify="left", wraplength=px(250))
         self.model.pack(side="left", fill="x", expand=True)
         self._show_model()
         for i, (var, text) in enumerate((
-                (self.auto, "Grabar solo al detectar una reunión (Teams, Zoom…)"),
-                (self.browsers, "Detectar también las reuniones en el navegador (Meet)"),
                 (self.login, "Abrir Notacora al iniciar sesión"),
-                (self.audio, "Conservar el audio después de crear la nota")), 6):
-            box = ttk.Checkbutton(w, text=text, variable=var)
-            box.grid(row=i, column=0, columnspan=2, sticky="w", pady=px(4), padx=(px(26) if var is self.browsers else 0, 0))
-            if var is self.browsers:
-                self.browsers_box = box
+                (self.audio, "Conservar el audio después de crear la nota")), 7):
+            ttk.Checkbutton(w, text=text, variable=var).grid(row=i, column=0, columnspan=2, sticky="w", pady=px(4))
         self.auto.trace_add("write", self._check_auto)
         self._check_auto()
         foot = tk.Frame(w, bg=C.BG)
-        foot.grid(row=10, column=0, columnspan=2, sticky="e", pady=(px(14), 0))
+        foot.grid(row=11, column=0, columnspan=2, sticky="e", pady=(px(14), 0))
         button(foot, "Cancelar", self._cancel).pack(side="left", padx=px(8))
         button(foot, "Guardar", self._save, "primary").pack(side="left")
         self._initial = self._values()
+        if old:
+            for new_var, old_var in zip(self._vars(), old._vars()):
+                new_var.set(old_var.get())
+            first = themes
         self._check_cloud()
         title_bar(w)
         w.update_idletasks()
+        if old:
+            w.geometry(f"+{old.win.winfo_x()}+{old.win.winfo_y()}")
         w.deiconify()
         w.lift()
         w.focus_force()
@@ -763,8 +772,19 @@ class Settings:
         """Se guarda por su cuenta, porque antes hay que probar que el modelo funciona."""
         self.models = model_dialog.ModelDialog(self.app, self.win, self._show_model)
 
+    def _vars(self) -> tuple[tk.Variable, ...]:
+        """Lo que espera a «Guardar». El tema no: se aplica al elegirlo."""
+        return self.name, self.folder, self.lang, self.auto, self.browsers, self.audio, self.login
+
     def _values(self) -> tuple:
-        return tuple(v.get() for v in (self.name, self.folder, self.lang, self.theme, self.auto, self.browsers, self.audio, self.login))
+        return tuple(v.get() for v in self._vars())
+
+    def _theme_picked(self, _e):
+        try:
+            self.app.pick_theme(self.themes[self.theme.get()])
+        except OSError as e:
+            log.exception("No se pudo guardar el tema")
+            messagebox.showerror("Notacora", f"No se pudo guardar el tema:\n{e}", parent=self.win)
 
     def _cancel(self):
         if self._values() == self._initial or confirm(
@@ -804,7 +824,7 @@ class Settings:
             if self.login.get() != self.had_login:
                 autostart.enable() if self.login.get() else autostart.disable()
                 self.had_login = self.login.get()
-            self.app.save_settings({"theme": self.themes[self.theme.get()], "user_name": self.name.get().strip(), "notes_dir": str(folder),
+            self.app.save_settings({"user_name": self.name.get().strip(), "notes_dir": str(folder),
                                     "detect_browsers": self.browsers.get(), "keep_audio": self.audio.get(),
                                     "whisper": {"language": self.langs[self.lang.get()]}})
         except Exception as e:  # noqa: BLE001

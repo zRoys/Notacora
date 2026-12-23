@@ -13,33 +13,34 @@ ICON = Path(__file__).resolve().parents[1] / "assets" / "escriba.ico"
 LOGO = (0.40, 0.76, 0.36, 1.0, 0.60, 0.42)  # la onda de voz: alto de cada barra
 
 # Qué es cada color:
-#   BG fondo · HEAD cabecera y píldora · PANEL lista y franja de estado · FIELD campos · SOFT botón secundario
-#   LINE separadores · CONTROL borde de campos · ACTION botón principal · ACCENT foco · SELECTED selección
+#   BG fondo · PANEL lista, franja de estado y píldora · FIELD campos · SOFT botón secundario
+#   HEAD cabecera, con lo que va encima: HEAD_FG texto, HEAD_MUTED texto secundario, HEAD_LINE separador, HEAD_MARK logo
+#   LINE separadores · CONTROL borde de campos · ACTION botón principal · ACCENT foco y detalles · ICON iconos de botones
+#   SELECTED selección
 # El rojo queda reservado para grabar, errores y borrar. tests/test_theme.py comprueba el contraste de todas.
-_LIGHT = {"dark": False, "BG": "#ffffff", "FIELD": "#ffffff", "HIT": "#ffe58a", "RED": "#c62828", "RED_DIM": "#f0a9ab",
-          "RED_BTN": "#d0323a", "RED_HOVER": "#b1252d", "AMBER": "#8a5300", "GREEN": "#15803d", "BLUE": "#2563c9",
-          "GRAY": "#6f7a74"}
-_DARK = {"dark": True, "HIT": "#6b5514", "RED": "#ff6163", "RED_DIM": "#8f2b2c", "RED_BTN": "#d9363e",
-         "RED_HOVER": "#b92b33", "AMBER": "#f5a623", "GREEN": "#34c759", "BLUE": "#6ea8fe", "GRAY": "#7a7a7a"}
-DEFAULT = "oscuro"
+_LIGHT = {"dark": False, "BG": "#ffffff", "PANEL": "#f6f7f8", "FIELD": "#ffffff", "SOFT": "#eef0f2", "LINE": "#dde1e5",
+          "CONTROL": "#757c85", "SELECTED": "#e3e7eb", "FG": "#1b1f24", "MUTED": "#525961", "DISABLED": "#737a82",
+          "HEAD_FG": "#ffffff", "HEAD_MUTED": "#ffffff", "HEAD_MARK": "#ffffff", "HIT": "#ffe58a", "RED": "#c62828",
+          "RED_DIM": "#f0a9ab", "RED_BTN": "#d0323a", "RED_HOVER": "#b1252d", "AMBER": "#8a5300", "GREEN": "#15803d",
+          "BLUE": "#2563c9", "GRAY": "#6f7a74"}
+_DARK = {"dark": True, "HIT": "#6b5514", "RED_DIM": "#8f2b2c", "AMBER": "#f5a623", "BLUE": "#6ea8fe", "GRAY": "#7a7a7a"}
+
+
+def _white_with(name: str, color: str, deep: str) -> dict:
+    """Todo blanco, con el color en la cabecera, los iconos, los botones principales y los detalles."""
+    return {**_LIGHT, "name": name, "HEAD": color, "HEAD_LINE": deep, "ACCENT": color, "ICON": color, "ACTION": color,
+            "ACTION_HOVER": deep}
+
+
+DEFAULT = "verde"
 PALETTES = {
-    "verde": {**_LIGHT, "name": "Verde claro", "HEAD": "#d3f0dc", "PANEL": "#eefaf1", "SOFT": "#dcf2e2",
-              "LINE": "#b9dfc5", "CONTROL": "#5f8a6d", "SELECTED": "#bfe8cb", "FG": "#14281b", "MUTED": "#47604f",
-              "DISABLED": "#6b8473", "ACCENT": "#15803d", "ACTION": "#15803d", "ACTION_HOVER": "#116632"},
-    "cielo": {**_LIGHT, "name": "Azul cielo", "HEAD": "#d6e9fb", "PANEL": "#eff7fe", "SOFT": "#dfeefb",
-              "LINE": "#bcd8f0", "CONTROL": "#5b83a8", "SELECTED": "#c3dff7", "FG": "#13263a", "MUTED": "#455d75",
-              "DISABLED": "#69809a", "ACCENT": "#1d64b8", "ACTION": "#1d64b8", "ACTION_HOVER": "#174f92"},
-    "lavanda": {**_LIGHT, "name": "Lavanda", "HEAD": "#e7dffa", "PANEL": "#f7f4fe", "SOFT": "#ebe4fb",
-                "LINE": "#d3c6f0", "CONTROL": "#8573ac", "SELECTED": "#dccff7", "FG": "#241a3a", "MUTED": "#5b4f75",
-                "DISABLED": "#7d7196", "ACCENT": "#6d3fc0", "ACTION": "#6d3fc0", "ACTION_HOVER": "#56309b"},
-    "durazno": {**_LIGHT, "name": "Durazno", "HEAD": "#fde3d3", "PANEL": "#fff6f0", "SOFT": "#fce9dd",
-                "LINE": "#f2cdb6", "CONTROL": "#a87758", "SELECTED": "#fbd5bd", "FG": "#33201a", "MUTED": "#6f5244",
-                "DISABLED": "#8f7161", "ACCENT": "#a8480f", "ACTION": "#a8480f", "ACTION_HOVER": "#87390b"},
-    "bosque": {**_DARK, "name": "Verde oscuro", "BG": "#14201a", "HEAD": "#1a2a21", "PANEL": "#1a2a21",
-               "FIELD": "#25392d", "SOFT": "#25392d", "LINE": "#35503f", "CONTROL": "#7d9a88", "SELECTED": "#24563a",
-               "FG": "#eef7f1", "MUTED": "#a5bbae", "DISABLED": "#87a092", "ACCENT": "#4ade80", "ACTION": "#15803d",
-               "ACTION_HOVER": "#116632"},
-    "oscuro": {**_DARK, "name": "Oscuro", "BG": "#101216", "HEAD": "#101216", "PANEL": "#17191e",
+    "verde": _white_with("Blanco y verde", "#15803d", "#116632"),
+    "cielo": _white_with("Blanco y azul", "#1d5fb4", "#174c90"),
+    "lavanda": _white_with("Blanco y morado", "#6238a8", "#4e2c87"),
+    "durazno": _white_with("Blanco y terracota", "#a8480f", "#87390b"),
+    "claro": {**_white_with("Blanco y gris", "#3f4750", "#2c3239"), "ACCENT": "#15803d"},
+    "oscuro": {**_DARK, "name": "Oscuro", "BG": "#101216", "HEAD": "#101216", "HEAD_FG": "#f2f3f5", "HEAD_MUTED": "#a0a6b0",
+               "HEAD_LINE": "#2a2d33", "HEAD_MARK": "#78e5aa", "ICON": "#f2f3f5", "PANEL": "#17191e",
                "FIELD": "#1e2127", "SOFT": "#1e2127", "LINE": "#2a2d33", "CONTROL": "#727883", "SELECTED": "#24382f",
                "FG": "#f2f3f5", "MUTED": "#a0a6b0", "DISABLED": "#7f8590", "ACCENT": "#78e5aa", "ACTION": "#1b7a4b",
                "ACTION_HOVER": "#16643d", "GREEN": "#78e5aa", "RED": "#f04444", "RED_BTN": "#f04444", "RED_HOVER": "#cf3030"},
@@ -165,7 +166,7 @@ def title_bar(win: tk.Toplevel) -> None:
     win.update_idletasks()
     hwnd = ctypes.windll.user32.GetParent(win.winfo_id())
     colorref = lambda c: int(c[5:7] + c[3:5] + c[1:3], 16)  # noqa: E731  (Windows usa BGR)
-    for attribute, value in ((20, int(C.dark)), (35, colorref(C.HEAD)), (36, colorref(C.FG))):  # oscuro, fondo, texto
+    for attribute, value in ((20, 1), (35, colorref(C.HEAD)), (36, colorref(C.HEAD_FG))):  # botones claros, fondo, texto
         number = ctypes.c_int(value)
         ctypes.windll.dwmapi.DwmSetWindowAttribute(ctypes.c_void_p(hwnd), attribute, ctypes.byref(number), 4)
 
@@ -176,7 +177,7 @@ def px(n: float) -> int:
 
 def _focus_ring(b: tk.Button) -> None:
     """Marco de foco propio: Windows ignora `highlightcolor` en los botones y deja un punteado casi invisible."""
-    color = "white" if b["bg"] in (C.RED_BTN, C.ACTION) else C.ACCENT  # que contraste también sobre los botones de color
+    color = "white" if b["bg"] in (C.RED_BTN, C.ACTION, C.HEAD) else C.ACCENT  # que contraste también sobre los botones de color
     sides = [tk.Frame(b, bg=color) for _ in range(4)]
     t = px(2)
     spots = ({"relwidth": 1, "height": t}, {"rely": 1, "anchor": "sw", "relwidth": 1, "height": t},
@@ -188,16 +189,18 @@ def _focus_ring(b: tk.Button) -> None:
 def button(parent, text: str, command, kind: str = "", glyph: str = "", **kw) -> tk.Button:
     """`kind`: "record" (rojo: grabar o borrar), "primary" (acción principal), "" (secundario), "small" (secundario
     y discreto) o "flat" (sin fondo). `glyph`: nombre de un icono de GLYPHS."""
+    on_head = kind == "flat" and parent["bg"] == C.HEAD
     plain = C.SOFT if parent["bg"] == C.BG else C.FIELD  # que destaque sobre cualquier fondo
     bg, hover = {"record": (C.RED_BTN, C.RED_HOVER), "primary": (C.ACTION, C.ACTION_HOVER),
-                 "flat": (parent["bg"], C.LINE)}.get(kind, (plain, C.LINE))
+                 "flat": (parent["bg"], C.HEAD_LINE if on_head else C.LINE)}.get(kind, (plain, C.LINE))
     strong = kind in ("record", "primary")
-    if glyph and (image := icon(glyph, C.FG)):
+    fg = "white" if strong else C.HEAD_FG if on_head else C.FG
+    if glyph and (image := icon(glyph, C.HEAD_FG if on_head else C.ICON)):
         kw = {"image": image, "compound": "left", "text": text, **({} if text else {"width": px(34)}), **kw}
     else:
         kw["text"] = text
-    b = tk.Button(parent, command=command, bg=bg, fg="white" if strong else C.FG, relief="flat", bd=0,
-                  activebackground=hover, activeforeground="white" if strong else C.FG, disabledforeground=C.DISABLED,
+    b = tk.Button(parent, command=command, bg=bg, fg=fg, relief="flat", bd=0,
+                  activebackground=hover, activeforeground=fg, disabledforeground=C.DISABLED,
                   font=BOLD if strong else SMALL if kind == "small" else FONT, padx=px(9 if kind == "small" else 12),
                   pady=px(4 if kind == "small" else 7), highlightthickness=0, cursor="hand2", **kw)
     _focus_ring(b)
@@ -208,12 +211,12 @@ def button(parent, text: str, command, kind: str = "", glyph: str = "", **kw) ->
 
 
 def logo(parent, height: int = 22) -> tk.Canvas:
-    """La onda del logo, con el color de acento del tema."""
+    """La onda del logo, para la cabecera."""
     h, bar, step = px(height), px(3), px(5)
     c = tk.Canvas(parent, width=step * (len(LOGO) - 1) + bar + 2, height=h, bg=parent["bg"], highlightthickness=0)
     for i, part in enumerate(LOGO):
         x, half = i * step + bar / 2 + 1, (h * part - bar) / 2
-        c.create_line(x, h / 2 - half, x, h / 2 + half, width=bar, capstyle="round", fill=C.ACCENT)
+        c.create_line(x, h / 2 - half, x, h / 2 + half, width=bar, capstyle="round", fill=C.HEAD_MARK)
     return c
 
 

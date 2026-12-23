@@ -16,15 +16,17 @@ def contrast(a: str, b: str) -> float:
     return (hi + 0.05) / (lo + 0.05)
 
 
-PAIRS = [(4.5, "FG", b) for b in ("BG", "HEAD", "PANEL", "FIELD", "SOFT", "LINE", "SELECTED", "HIT")]
-PAIRS += [(4.5, "MUTED", b) for b in ("BG", "HEAD", "PANEL")]
+PAIRS = [(4.5, "FG", b) for b in ("BG", "PANEL", "FIELD", "SOFT", "LINE", "SELECTED", "HIT")]
+PAIRS += [(4.5, "HEAD_FG", "HEAD"), (4.5, "HEAD_FG", "HEAD_LINE"), (4.5, "HEAD_MUTED", "HEAD"), (3, "HEAD_MARK", "HEAD")]
+PAIRS += [(3, "ICON", b) for b in ("SOFT", "FIELD", "PANEL")]
+PAIRS += [(4.5, "MUTED", b) for b in ("BG", "PANEL")]
 PAIRS += [(4.5, "white", b) for b in ("ACTION", "ACTION_HOVER", "RED_HOVER")]
 PAIRS += [(3.5, "white", "RED_BTN")]  # rojo de grabar elegido por diseño; el texto va en negrita
 PAIRS += [(4.5, "RED", b) for b in ("BG", "PANEL")] + [(4.5, "AMBER", b) for b in ("BG", "PANEL")]
-PAIRS += [(3, "CONTROL", b) for b in ("BG", "HEAD", "PANEL", "FIELD")]  # bordes de campos
-PAIRS += [(3, "ACCENT", b) for b in ("BG", "HEAD", "PANEL", "FIELD", "SOFT")]  # foco
+PAIRS += [(3, "CONTROL", b) for b in ("BG", "PANEL", "FIELD")]  # bordes de campos
+PAIRS += [(3, "ACCENT", b) for b in ("BG", "PANEL", "FIELD", "SOFT")]  # foco
 PAIRS += [(3, "DISABLED", b) for b in ("BG", "SOFT", "FIELD")]
-PAIRS += [(3, "RED", "HEAD"), (3, "AMBER", "HEAD"), (3, "GREEN", "HEAD"), (3, "GREEN", "LINE"), (3, "BLUE", "LINE")]
+PAIRS += [(3, "GREEN", "PANEL"), (3, "GREEN", "LINE"), (3, "BLUE", "LINE")]
 
 
 @pytest.mark.parametrize("key", theme.PALETTES)
@@ -35,9 +37,9 @@ def test_every_theme_is_readable(key):
     assert not low
 
 
-def test_dark_is_the_main_theme_and_unknown_names_fall_back_to_it():
-    assert config.DEFAULTS["theme"] == theme.DEFAULT == "oscuro"
-    theme.use("verde")
-    assert not theme.C.dark
+def test_white_and_green_is_the_main_theme_and_unknown_names_fall_back_to_it():
+    assert config.DEFAULTS["theme"] == theme.DEFAULT == "verde"
+    theme.use("oscuro")
+    assert theme.C.dark
     theme.use("no-existe")
-    assert theme.C.name == "Oscuro"
+    assert theme.C.name == "Blanco y verde"

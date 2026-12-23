@@ -235,7 +235,7 @@ Lo habitual (nombre, carpeta, idioma, detección, arranque) se cambia en **Ajust
 | Clave | Para qué |
 |---|---|
 | `user_name` | tu nombre en las notas, en lugar de "Yo" |
-| `theme` | Colores: `oscuro` (por defecto), `verde`, `cielo`, `lavanda`, `durazno` o `bosque` (verde oscuro). También en Ajustes |
+| `theme` | Colores: blanco con `verde` (por defecto), `cielo` (azul), `lavanda` (morado), `durazno` (terracota) o `claro` (gris), u `oscuro`. También en Ajustes |
 | `auto_detect` | `true` = detectar reuniones solo · `false` = modo manual, solo con el botón **● Grabar** (se aplica sin reiniciar) |
 | `notes_dir`, `format` | dónde y en qué formato (`md` / `txt`) se guardan las notas |
 | `apps`, `detect_browsers` | qué apps cuentan como reunión; el navegador (Meet/Teams web) es opcional |

@@ -95,3 +95,21 @@ def test_theme_change_keeps_tab_filter_and_note(win):
     win.app._change_theme()
     new = win.app.window
     assert (new.tab, new.filter, new.note.title) == ("decisions", "open", "Nueva") and "Salir el 15" in text(new)
+
+
+def test_theme_applies_when_picked_and_keeps_unsaved_settings(win, tmp_path, monkeypatch):
+    app = win.app
+    monkeypatch.setattr(config, "CONFIG_PATH", tmp_path / "config.json")
+    monkeypatch.setattr(app_mod, "CONFIG_PATH", tmp_path / "config.json")
+    app.open_settings()
+    before = app.settings
+    before.name.set("Roy")
+    before.auto.set(False)
+    before.theme.set("Blanco y azul")
+    before._theme_picked(None)
+    after = app.settings
+    assert window.C.name == "Blanco y azul" and config.load()["theme"] == "cielo" and not before.win.winfo_exists()
+    assert (after.name.get(), after.auto.get(), after.theme.get()) == ("Roy", False, "Blanco y azul")
+    assert after._values() != after._initial and app.auto  # lo demás sigue esperando a «Guardar»
+    after._save()
+    assert not app.auto and config.load()["user_name"] == "Roy" and config.load()["theme"] == "cielo"

@@ -162,6 +162,13 @@ class App:
         else:
             self.settings = Settings(self, self.root)
 
+    def pick_theme(self, key: str):
+        """Cambia el tema al momento, también en la ventana de ajustes desde la que se elige."""
+        self.save_settings({"theme": key})
+        if (old := self.settings) and old.win.winfo_exists():
+            self.settings = Settings(self, self.root, old)
+            old.win.destroy()
+
     def edit_note(self, note: library.Note):
         if self.editor and self.editor.win.winfo_exists():  # una a la vez: puede tener cambios sin guardar
             self.editor.win.deiconify()
