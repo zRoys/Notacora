@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/banner.svg" alt="Escriba — notas de reuniones automáticas y 100 % locales" width="100%">
+  <img src="assets/banner.svg" alt="Notacora — notas de reuniones automáticas y 100 % locales" width="100%">
 </p>
 
 <p align="center">
@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  <b>Entras a la reunión → Escriba graba solo → al colgar tienes la nota con título, resumen, decisiones y pendientes.</b><br>
+  <b>Entras a la reunión → Notacora graba solo → al colgar tienes la nota con título, resumen, decisiones y pendientes.</b><br>
   Sin nube, sin cuentas, sin suscripciones. Pensado para <b>computadoras de oficina normales, sin GPU</b>.
 </p>
 
@@ -31,7 +31,7 @@
 
 ---
 
-## ✨ Por qué Escriba
+## ✨ Por qué Notacora
 
 | | |
 |---|---|
@@ -89,9 +89,9 @@ Perfil recomendado: cpu-equilibrado — CPU · 12-16 GB de RAM
 1. **Analiza** CPU, núcleos, AVX2/AVX-512, RAM, GPU (NVIDIA/AMD/Intel, dedicada o integrada) y disco.
 2. **Elige un perfil**; puedes forzar otro con `--profile` o no usar la GPU con `--cpu-only`.
 3. Instala las librerías CUDA (~1 GB) **solo** si hay GPU NVIDIA.
-4. **Ollama portátil**: si no tienes Ollama, descarga una copia dentro de la carpeta de Escriba. No necesita instalador ni permisos de administrador, y no deja servicios corriendo: solo se enciende al procesar.
+4. **Ollama portátil**: si no tienes Ollama, descarga una copia dentro de la carpeta de Notacora. No necesita instalador ni permisos de administrador, y no deja servicios corriendo: solo se enciende al procesar.
 5. Descarga Whisper, el LLM y un modelo de respaldo más pequeño para cuando falte RAM.
-6. Activa el arranque automático y deja Escriba corriendo.
+6. Activa el arranque automático y deja Notacora corriendo.
 
 Opcional: con `--benchmark` también **mide** la velocidad real y, si 1 h de reunión tardaría más de 30 min, baja a un perfil más ligero. Cierra antes otras apps: con poca RAM libre la medida no es fiable.
 
@@ -187,9 +187,9 @@ Se revisó el avance de la migración a AWS y se eligió Athena con límites de 
 ## 🖱️ Uso diario
 
 - **Modo automático** (por defecto): no tienes que hacer nada; entra a la reunión y aparece la píldora.
-- **Modo manual**: Escriba no vigila el micrófono. Pulsa **● Grabar** en la ventana o en el menú del icono, y **⏹** para terminar.
+- **Modo manual**: Notacora no vigila el micrófono. Pulsa **● Grabar** en la ventana o en el menú del icono, y **⏹** para terminar.
 - **Icono junto al reloj** (Windows): un clic abre la ventana; con el botón derecho puedes grabar, cambiar de modo o salir. Se pone rojo al grabar. Si no lo ves, está tras la flecha **^**: arrástralo a la barra para dejarlo fijo. En Linux, el modo manual muestra en su lugar un botón flotante.
-- **Abrir Escriba**: acceso directo **Escriba** en el menú Inicio (o de aplicaciones). Muestra tus notas; si ya estaba abierto, trae su ventana al frente.
+- **Abrir Notacora**: acceso directo **Notacora** en el menú Inicio (o de aplicaciones). Muestra tus notas; si ya estaba abierta, trae su ventana al frente.
 - **✎ Mis apuntes**: escribe durante la reunión; se guarda solo. **Tipo de reunión**: General, Seguimiento, Uno a uno, Cliente, Entrevista o Clase; cambia en qué se fija el resumen.
 - **Editar** (Ctrl+E): corrige o añade texto en la nota y en la transcripción, y guarda con Ctrl+S. Si después rehaces el resumen, usa la transcripción corregida.
 - **Rehacer resumen…**: vuelve a resumir una nota guardada con otro tipo de reunión. Crea una nota nueva; la original no se toca.
@@ -201,7 +201,7 @@ Se revisó el avance de la migración a AWS y se eligió Athena con límites de 
 - **Con teclado**: flechas para recorrer las notas, Ctrl+F para buscar, Tab y Espacio para marcar pendientes.
 - Las notas quedan en `Documentos/Reuniones`. Si Documentos se sincroniza con la nube (p. ej. OneDrive), se usa `Reuniones` en tu carpeta de usuario para que no salgan de tu equipo.
 - Si falla una pista de audio, la píldora avisa: **⚠ Sin tu voz** (micrófono) o **⚠ Solo tu voz** (audio del sistema). **⚠ Mic mudo** significa que el micrófono no ha dado señal en 15 s.
-- Si Escriba se cierra de golpe o falla el procesamiento, la reunión se recupera al volver a abrirlo (hasta 3 intentos).
+- Si Notacora se cierra de golpe o falla el procesamiento, la reunión se recupera al volver a abrirlo (hasta 3 intentos).
 
 ```
 python -m escriba modo        # ver el modo actual · `modo manual` / `modo auto` para cambiarlo
@@ -238,7 +238,7 @@ Con **Editar…** cambias cualquiera o creas los tuyos:
 - **Con apartados:** decides los títulos, la extensión, si quieres decisiones, pendientes y preguntas, y qué instrucciones recibe el modelo.
 - **Formato libre:** escribes el prompt completo y la nota sale como tú digas.
 
-Se guardan en la carpeta `templates` de los datos de Escriba, un JSON por tipo, así que puedes copiarlos a otro equipo:
+Se guardan en la carpeta `templates` de los datos de Notacora, un JSON por tipo, así que puedes copiarlos a otro equipo:
 
 ```json
 {"name": "Reunión de obra", "sections": ["Avance", "Material", "Seguridad"], "focus": "Anota siempre las cantidades."}
@@ -248,7 +248,7 @@ Se guardan en la carpeta `templates` de los datos de Escriba, un JSON por tipo, 
 
 Por defecto todo se procesa en tu equipo y nada se envía a internet (si eliges una carpeta de notas sincronizada, como OneDrive, ese servicio sí las subirá). Solo se descargan los modelos.
 
-**Si eliges un modelo por internet** (Ajustes → Modelo de resumen → Cambiar…), la transcripción, tus apuntes y tu nombre se envían a ese servicio, con sus condiciones y sus precios. El audio nunca sale de tu equipo. Si el servicio falla, el resumen se hace con el modelo local y Escriba te avisa. La clave se guarda aparte de la configuración: cifrada para tu usuario en Windows y, en Linux, en un archivo que solo tú puedes leer.
+**Si eliges un modelo por internet** (Ajustes → Modelo de resumen → Cambiar…), la transcripción, tus apuntes y tu nombre se envían a ese servicio, con sus condiciones y sus precios. El audio nunca sale de tu equipo. Si el servicio falla, el resumen se hace con el modelo local y Notacora te avisa. La clave se guarda aparte de la configuración: cifrada para tu usuario en Windows y, en Linux, en un archivo que solo tú puedes leer.
 
 **Grabar una reunión puede requerir el consentimiento de los participantes** según tu país y tu empresa: avisa antes de grabar.
 
@@ -279,4 +279,4 @@ python scripts/score_notes.py bench_out               # puntuar los resultados
   </tr>
 </table>
 
-<sub>Licencia <a href="LICENSE">MIT</a> · Escriba no está afiliado a Microsoft, Zoom, Notion ni a ninguna de las apps mencionadas.</sub>
+<sub>Licencia <a href="LICENSE">MIT</a> · Notacora no está afiliada a Microsoft, Zoom, Notion ni a ninguna de las apps mencionadas.</sub>

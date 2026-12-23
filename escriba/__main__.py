@@ -1,7 +1,7 @@
-"""Lanzador de Escriba.
+"""Lanzador de Notacora.
 
   python -m escriba analyze     Analiza el equipo y muestra el perfil recomendado
-  python -m escriba setup       Analiza, instala lo necesario y deja Escriba funcionando
+  python -m escriba setup       Analiza, instala lo necesario y deja Notacora funcionando
   python -m escriba run         Inicia la app residente (lo usa el arranque automático)
   python -m escriba test        Diagnóstico rápido de audio, detección y modelos
   python -m escriba acceso      Crea el acceso directo en el menú Inicio / de aplicaciones
@@ -115,7 +115,7 @@ def _setup_ollama(cfg: dict, prof, hw, assume_yes: bool) -> dict:
 
     lcfg = dict(cfg["llm"])
     if oi.is_installed():
-        say(f"  Usando el Ollama portátil de Escriba ({oi.OLLAMA_DIR})")
+        say(f"  Usando el Ollama portátil de Notacora ({oi.OLLAMA_DIR})")
         return {**lcfg, "mode": "portable", "url": oi.PORTABLE_URL, "binary": str(oi.binary_path()),
                 "models_dir": str(oi.OLLAMA_MODELS_DIR)}
     system = find_binary({})
@@ -125,7 +125,7 @@ def _setup_ollama(cfg: dict, prof, hw, assume_yes: bool) -> dict:
     if IS_WIN and Ollama({"url": "http://127.0.0.1:11434"}).is_up():
         say("  Hay un servidor Ollama corriendo en este equipo (se reutiliza)")
         return {**lcfg, "mode": "native", "url": "http://127.0.0.1:11434", "binary": "", "models_dir": ""}
-    say("  No hay Ollama. Escriba instalará una copia portátil en su carpeta de datos:")
+    say("  No hay Ollama. Notacora instalará una copia portátil en su carpeta de datos:")
     say("  sin instalador, sin permisos de administrador y sin servicio en segundo plano.")
     if not ask("  ¿Descargar Ollama ahora?", True, assume_yes):
         say("  Sin LLM: las notas tendrán transcripción pero no resumen.")
@@ -178,7 +178,7 @@ def cmd_setup(args) -> int:
     from .profiles import choose, step_down
 
     total = 7 if args.benchmark else 6
-    say("Escriba · notas de reuniones 100 % locales\n")
+    say("Notacora · notas de reuniones 100 % locales\n")
     step(1, total, "Analizando el equipo…")
     hw = analyze()
     if not _platform_guard(hw):
@@ -256,18 +256,18 @@ def cmd_setup(args) -> int:
     say(f"  Configuración guardada en {config.CONFIG_PATH}")
 
     step(total, total, "Arranque automático")
-    if ask("  ¿Iniciar Escriba automáticamente al encender el equipo?", True, args.yes):
+    if ask("  ¿Iniciar Notacora automáticamente al encender el equipo?", True, args.yes):
         say(f"  Listo: {autostart.enable()}")
     try:
         autostart.add_to_menu()
-        say("  Acceso directo «Escriba» añadido al menú " + ("Inicio." if IS_WIN else "de aplicaciones."))
+        say("  Acceso directo «Notacora» añadido al menú " + ("Inicio." if IS_WIN else "de aplicaciones."))
     except Exception as e:  # noqa: BLE001  (no impide usar la app)
         say(f"  No se pudo crear el acceso directo: {e}")
     autostart.start_background()
     if cfg["auto_detect"]:
-        say("\nEscriba está corriendo. Entra a una reunión de Teams/Zoom y aparecerá la píldora de grabación.")
+        say("\nNotacora está corriendo. Entra a una reunión de Teams/Zoom y aparecerá la píldora de grabación.")
     else:
-        say("\nEscriba está corriendo en modo manual. Pulsa «Grabar» en su ventana o en el icono junto al reloj.")
+        say("\nNotacora está corriendo en modo manual. Pulsa «Grabar» en su ventana o en el icono junto al reloj.")
     say(f"Notas: {cfg['notes_dir']}\nLog:   {config.LOG_PATH}")
     return 0
 
@@ -324,7 +324,7 @@ def cmd_uninstall(args) -> int:
     if ask(f"¿Borrar también modelos, Ollama portátil y configuración ({DATA_DIR})? Las notas NO se borran.", False, args.yes):
         shutil.rmtree(DATA_DIR, ignore_errors=True)
         say("Datos borrados.")
-    say("Si Escriba está corriendo, ciérralo con: python -m escriba salir")
+    say("Si Notacora está corriendo, ciérrala con: python -m escriba salir")
     return 0
 
 
@@ -339,9 +339,9 @@ def cmd_quit(args) -> int:
     from .app import ask_to_quit
 
     if ask_to_quit():
-        say("Escriba está cerrado.")
+        say("Notacora está cerrada.")
         return 0
-    say("Escriba sigue abierto: está grabando o creando una nota.")
+    say("Notacora sigue abierta: está grabando o creando una nota.")
     return 1
 
 
@@ -349,7 +349,7 @@ def cmd_mode(args) -> int:
     cfg = config.load()
     if args.mode:
         cfg["auto_detect"] = args.mode == "auto"
-        config.save(cfg)  # si Escriba está corriendo, aplica el cambio en ~1 s
+        config.save(cfg)  # si Notacora está corriendo, aplica el cambio en ~1 s
     auto = cfg.get("auto_detect", True)
     say(f"Modo: {'automático' if auto else 'manual'} — " +
         ("graba solo al detectar una reunión." if auto else

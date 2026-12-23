@@ -10,7 +10,7 @@ Cada tipo es un diccionario:
   free      True = formato libre: `focus` es el prompt completo y el modelo escribe la nota como él diga
 
 Los del usuario, y los incluidos que haya modificado, están en la carpeta `templates` de los datos de
-Escriba: un JSON por tipo. Solo `name` es obligatorio.
+Notacora: un JSON por tipo. Solo `name` es obligatorio.
 """
 from __future__ import annotations
 

@@ -2,24 +2,31 @@
 from __future__ import annotations
 
 from .config import IS_WIN, get_logger
+from .theme import LOGO
 
 log = get_logger("tray")
-COLORS = {"idle": "#15803d", "rec": "#d9363e", "busy": "#f5a623"}  # fijos: es la marca, no el tema
-TITLES = {"idle": "Escriba", "rec": "Escriba · grabando", "busy": "Escriba · creando la nota"}
+# (cuadro, barras). Fijos: es la marca, no el tema
+COLORS = {"idle": ("#101216", "#78e5aa"), "rec": ("#d9363e", "#ffffff"), "busy": ("#f5a623", "#101216")}
+TITLES = {"idle": "Notacora", "rec": "Notacora · grabando", "busy": "Notacora · creando la nota"}
 
 
-def draw(color: str, size: int = 64):
-    """Micrófono blanco sobre un cuadro de color. Se dibuja grande y se reduce para suavizar los bordes."""
+def draw(state: str = "idle", size: int = 64):
+    """El logo sobre un cuadro. Las barras caen en píxeles enteros para que se distingan también a 16 px."""
     from PIL import Image, ImageDraw
 
-    im = Image.new("RGBA", (256, 256))
+    k = 8  # se dibuja a este tamaño y se reduce, para suavizar las curvas
+    back, front = COLORS[state]
+    im = Image.new("RGBA", (size * k, size * k))
     d = ImageDraw.Draw(im)
-    d.rounded_rectangle((8, 8, 248, 248), 56, fill=color)
-    d.rounded_rectangle((98, 44, 158, 146), 30, fill="white")
-    d.arc((70, 74, 186, 178), 0, 180, fill="white", width=16)
-    d.line((128, 176, 128, 208), fill="white", width=16)
-    d.line((92, 208, 164, 208), fill="white", width=16)
-    return im.resize((size, size), Image.LANCZOS)
+    d.rounded_rectangle((0, 0, size * k - 1, size * k - 1), size * k * 0.22, fill=back)
+    step = max(2, round(size * 0.13))
+    bar = max(1, round(step * 0.55))
+    left = (size - step * (len(LOGO) - 1) - bar) // 2
+    for i, part in enumerate(LOGO):
+        half = max(1, round(size * 0.33 * part))
+        x, top, bottom = left + i * step, size // 2 - half, size // 2 + half
+        d.rounded_rectangle((x * k, top * k, (x + bar) * k - 1, bottom * k - 1), bar * k / 2 if bar > 1 else 0, fill=front)
+    return im.resize((size, size), Image.BOX)
 
 
 class Tray:
@@ -32,15 +39,15 @@ class Tray:
             return pystray.MenuItem(text, lambda *_: app.events.put(action), **kw)
 
         self._shown = None
-        self.icon = pystray.Icon("escriba", draw(COLORS["idle"]), TITLES["idle"], pystray.Menu(
-            item("Abrir Escriba", lambda: app.window.show(), default=True),  # también con un clic
+        self.icon = pystray.Icon("escriba", draw(), TITLES["idle"], pystray.Menu(
+            item("Abrir Notacora", lambda: app.window.show(), default=True),  # también con un clic
             item(lambda _: "Terminar grabación" if app.rec else "Grabar",
                  lambda: app.manual_stop() if app.rec else app.manual_start()),
             pystray.Menu.SEPARATOR,
             item("Detectar reuniones automáticamente", lambda: app.set_auto(not app.auto), checked=lambda _: app.auto),
             item("Ajustes…", lambda: app.open_settings()),
             pystray.Menu.SEPARATOR,
-            item(lambda _: "Salir de Escriba" if app.can_quit() else "Salir (espera a que termine)",
+            item(lambda _: "Salir de Notacora" if app.can_quit() else "Salir (espera a que termine)",
                  lambda: app.quit(), enabled=lambda _: app.can_quit())))
         self.icon.run_detached()
 
@@ -49,11 +56,11 @@ class Tray:
         key = (state, *menu_state)
         if key != self._shown:
             self._shown = key
-            self.icon.icon, self.icon.title = draw(COLORS[state]), TITLES[state]
+            self.icon.icon, self.icon.title = draw(state), TITLES[state]
             self.icon.update_menu()
 
     def notify(self, text: str):
-        self.icon.notify(text, "Escriba")
+        self.icon.notify(text, "Notacora")
 
     def stop(self):
         self.icon.stop()

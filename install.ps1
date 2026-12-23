@@ -1,4 +1,4 @@
-# Instalador de Escriba para Windows.
+# Instalador de Notacora para Windows.
 # Uso (PowerShell, dentro de la carpeta del proyecto):
 #   powershell -ExecutionPolicy Bypass -File .\install.ps1
 # Argumentos extra se pasan al lanzador, p. ej.:  .\install.ps1 -y   o   .\install.ps1 --profile cpu-ligero
@@ -23,7 +23,7 @@ function Find-Python {
     return $null
 }
 
-Write-Host "Escriba · instalador para Windows" -ForegroundColor Cyan
+Write-Host "Notacora · instalador para Windows" -ForegroundColor Cyan
 $Py = Find-Python
 if (-not $Py) {
     Write-Host "No se encontró Python 3.10-3.13." -ForegroundColor Yellow

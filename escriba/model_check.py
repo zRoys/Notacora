@@ -41,7 +41,7 @@ def local_config(lcfg: dict) -> dict:
                 "binary": str(ollama_install.binary_path()), "models_dir": str(ollama_install.OLLAMA_MODELS_DIR)}
     if llm.find_binary({}):
         return {**lcfg, "mode": "native", "url": "http://127.0.0.1:11434", "binary": llm.find_binary({}), "models_dir": ""}
-    raise CloudError("Ollama no está instalado. Abre «Configurar Escriba» o ejecuta: python -m escriba setup")
+    raise CloudError("Ollama no está instalado. Abre «Configurar Notacora» o ejecuta: python -m escriba setup")
 
 
 def local_names(server: llm.Ollama) -> list[str]:

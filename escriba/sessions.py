@@ -2,7 +2,7 @@
 
 `meta.json` se escribe al empezar a grabar y pasa por: recording → pending → done.
 Si la app se cierra de golpe o falla el procesamiento, el audio sigue en su
-carpeta y se reintenta al volver a abrir Escriba (hasta MAX_ATTEMPTS veces).
+carpeta y se reintenta al volver a abrir Notacora (hasta MAX_ATTEMPTS veces).
 """
 from __future__ import annotations
 
@@ -54,7 +54,7 @@ def write_user_notes(session: Path, text: str) -> None:
 
 
 def discard(session: Path) -> None:
-    """Borra una grabación. Si el audio sigue abierto (Windows), queda marcada y se borra al reabrir Escriba."""
+    """Borra una grabación. Si el audio sigue abierto (Windows), queda marcada y se borra al reabrir Notacora."""
     write_meta(session, {**read_meta(session), "status": "discarded"})
     for p in session.iterdir():
         if p.name != "meta.json":

@@ -20,7 +20,7 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import messagebox
 
-from . import config, library, sessions, templates, theme, tray
+from . import autostart, config, library, sessions, templates, theme, tray
 from .config import CONFIG_PATH, DATA_DIR, IS_MAC, IS_WIN, SAMPLE_RATE, SESSIONS_DIR, get_logger
 from .detect import meeting_app
 from .recorder import Recorder
@@ -32,7 +32,7 @@ log = get_logger("app")
 NO_WINDOW = 0x08000000 if IS_WIN else 0
 ROOT_DIR = Path(__file__).resolve().parents[1]
 UI_STATE = DATA_DIR / "ui.json"
-PORT = 47391  # solo en este equipo: evita dos Escriba a la vez
+PORT = 47391  # solo en este equipo: evita dos Notacora a la vez
 
 
 def fmt(sec: float) -> str:
@@ -61,7 +61,7 @@ class App:
         theme.enable_hidpi()
         self.root = tk.Tk()
         self.root.withdraw()
-        self.root.title("Escriba")
+        self.root.title("Notacora")
         # Con pythonw no hay consola: sin esto, un error en la interfaz no dejaría rastro.
         self.root.report_callback_exception = self._ui_error
         self.auto = bool(self.cfg.get("auto_detect", True))
@@ -137,17 +137,17 @@ class App:
                              command=lambda: self.set_auto(self._auto_var.get()))
         menu.add_command(label="Ajustes…", command=self.open_settings)
         can_quit = self.can_quit()
-        menu.add_command(label="Salir de Escriba" if can_quit else "Salir (espera a que termine)",
+        menu.add_command(label="Salir de Notacora" if can_quit else "Salir (espera a que termine)",
                          command=self.quit, state="normal" if can_quit else "disabled")
 
     def open_file(self, path: str):
         try:
             open_file(path)
         except OSError as e:
-            messagebox.showerror("Escriba", f"No se pudo abrir:\n{e}", parent=self.window.win)
+            messagebox.showerror("Notacora", f"No se pudo abrir:\n{e}", parent=self.window.win)
 
     def window_closed(self):
-        """La primera vez que se cierra la ventana, avisa de que Escriba sigue abierto y dónde."""
+        """La primera vez que se cierra la ventana, avisa de que Notacora sigue abierto y dónde."""
         if self.tray and not load_ui_state().get("tray_tip"):
             self.tray.notify("Sigo aquí, junto al reloj. Haz clic en el icono para abrirme.")
             save_ui_state(tray_tip=True)
@@ -324,7 +324,7 @@ class App:
         if self.can_quit() and self.editor and self.editor.win.winfo_exists() and not self.editor.close():
             return
         if self.can_quit():  # con la pregunta abierta pudo empezar una reunión
-            log.info("Escriba cerrado desde el menú")
+            log.info("Notacora cerrada desde el menú")
             if self.settings and self.settings.models:
                 self.settings.models.close()  # corta una descarga y apaga Ollama
             self.root.quit()
@@ -571,11 +571,12 @@ class App:
         self.rest()
 
     def run(self, show_window: bool = False):
+        autostart.rename_old()
         self.tray = tray.create(self)
         if self.auto:
-            log.info("Escriba iniciado (automático). Vigilando: %s", ", ".join(self.cfg["apps"]))
+            log.info("Notacora iniciada (automático). Vigilando: %s", ", ".join(self.cfg["apps"]))
         else:
-            log.info("Escriba iniciado (manual): graba solo cuando se le pide")
+            log.info("Notacora iniciada (manual): graba solo cuando se le pide")
             self.root.after(300, self.rest)
         if show_window:
             self.root.after(300, self.window.show)
@@ -605,7 +606,7 @@ def save_ui_state(**changes) -> None:
 
 
 def single_instance(show: bool = True) -> socket.socket:
-    """Si Escriba ya está abierto, le pide que muestre su ventana y termina."""
+    """Si Notacora ya está abierto, le pide que muestre su ventana y termina."""
     s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     try:
         s.bind(("127.0.0.1", PORT))
@@ -619,7 +620,7 @@ def single_instance(show: bool = True) -> socket.socket:
                 c.sendall(b"show")
         except OSError:  # versión anterior, sin este aviso
             pass
-    print("Escriba ya está corriendo.")
+    print("Notacora ya está corriendo.")
     sys.exit(0)
 
 
@@ -639,7 +640,7 @@ def ask_to_quit(timeout: float = 15) -> bool:
 
 
 def listen(lock: socket.socket, app: App) -> None:
-    """Atiende a las siguientes veces que se abre Escriba (acceso directo)."""
+    """Atiende a las siguientes veces que se abre Notacora (acceso directo)."""
     while True:
         try:
             conn, _ = lock.accept()

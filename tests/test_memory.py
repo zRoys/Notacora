@@ -1,4 +1,4 @@
-"""Escriba tiene que caber en equipos con poca memoria."""
+"""Notacora tiene que caber en equipos con poca memoria."""
 import os
 import subprocess
 import sys

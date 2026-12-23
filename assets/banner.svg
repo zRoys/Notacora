@@ -27,7 +27,7 @@
   <!-- punto de grabación -->
   <circle cx="120" cy="138" r="46" fill="url(#glow)"/>
   <circle cx="120" cy="138" r="18" fill="#ff4d4f"/>
-  <text x="170" y="160" font-family="Segoe UI, Inter, Helvetica, Arial, sans-serif" font-size="72" font-weight="700" fill="#f2f2f2">Escriba</text>
+  <text x="170" y="160" font-family="Segoe UI, Inter, Helvetica, Arial, sans-serif" font-size="72" font-weight="700" fill="#f2f2f2">Notacora</text>
   <text x="100" y="215" font-family="Segoe UI, Inter, Helvetica, Arial, sans-serif" font-size="28" fill="#c9cdd3">Notas de reuniones automáticas · 100 % locales</text>
   <rect x="100" y="240" width="300" height="4" rx="2" fill="url(#accent)"/>
   <text x="100" y="284" font-family="Segoe UI, Inter, Helvetica, Arial, sans-serif" font-size="20" fill="#9aa0a6">Teams · Zoom · Webex · Slack · Discord  —  Whisper + Ollama, sin nube</text>

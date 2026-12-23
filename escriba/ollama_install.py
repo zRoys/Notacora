@@ -1,7 +1,7 @@
-"""Instala un Ollama *portátil* dentro de la carpeta de datos de Escriba.
+"""Instala un Ollama *portátil* dentro de la carpeta de datos de Notacora.
 
 Sin instalador, sin permisos de administrador y sin servicio en segundo plano:
-Escriba lo enciende solo mientras procesa una reunión. Si el equipo ya tiene
+Notacora lo enciende solo mientras procesa una reunión. Si el equipo ya tiene
 Ollama instalado, se reutiliza ese y no se descarga nada.
 """
 from __future__ import annotations

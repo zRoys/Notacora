@@ -226,3 +226,16 @@ def test_quit_request_closes_the_app_only_when_idle(app, monkeypatch, busy):
     threading.Thread(target=serve, daemon=True).start()
     assert app_mod.ask_to_quit(timeout=4) is not busy
     lock.close()
+
+
+def test_old_shortcuts_take_the_new_name(tmp_path, monkeypatch):
+    from escriba import autostart
+
+    monkeypatch.setattr(autostart, "IS_WIN", True)
+    monkeypatch.setattr(autostart, "_startup_dir", lambda: tmp_path / "Startup")
+    (tmp_path / "Startup").mkdir()
+    (tmp_path / "Escriba.lnk").write_text("menú")
+    autostart.rename_old()
+    autostart.rename_old()
+    assert autostart.menu_path().read_text() == "menú" and not (tmp_path / "Escriba.lnk").exists()
+    assert not autostart.entry_path().exists()  # no activa el arranque a quien no lo tenía

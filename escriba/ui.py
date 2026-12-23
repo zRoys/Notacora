@@ -235,8 +235,8 @@ class Pill:
 class QuickNotes:
     """Ventanita para escribir durante la reunión. Se guarda sola mientras escribes."""
 
-    HELP = "Escriba lo completará con lo que se diga. Se guarda solo; Esc para ocultar."
-    FAILED = "No se pudo guardar. Escriba lo sigue intentando; copia el texto por si acaso."
+    HELP = "Notacora lo completará con lo que se diga. Se guarda solo; Esc para ocultar."
+    FAILED = "No se pudo guardar. Notacora lo sigue intentando; copia el texto por si acaso."
 
     LOST = "No se pudieron guardar estos apuntes y no saldrán en la nota. Copia el texto."
 

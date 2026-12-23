@@ -1,4 +1,4 @@
-"""Arrancar Escriba al iniciar sesión (Windows: carpeta Inicio; Linux: XDG autostart)."""
+"""Arrancar Notacora al iniciar sesión (Windows: carpeta Inicio; Linux: XDG autostart)."""
 from __future__ import annotations
 
 import os
@@ -6,7 +6,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-from .config import IS_LINUX, IS_WIN
+from .config import IS_LINUX, IS_WIN, get_logger
+
+log = get_logger("autostart")
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
 
@@ -26,14 +28,25 @@ def _startup_dir() -> Path:
 
 
 def entry_path() -> Path:
-    return _startup_dir() / ("Escriba.lnk" if IS_WIN else "escriba.desktop")
+    return _startup_dir() / ("Notacora.lnk" if IS_WIN else "escriba.desktop")
 
 
 def menu_path() -> Path:
     """Acceso directo en el menú Inicio (Windows) o en el menú de aplicaciones (Linux)."""
     if IS_WIN:
-        return _startup_dir().parent / "Escriba.lnk"
+        return _startup_dir().parent / "Notacora.lnk"
     return Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share")) / "applications" / "escriba.desktop"
+
+
+def rename_old() -> None:
+    """La app se llamaba Escriba: los accesos directos de entonces siguen sirviendo, con el nombre nuevo."""
+    for path in (entry_path(), menu_path()) if IS_WIN else ():
+        old = path.with_name("Escriba.lnk")
+        try:
+            if old.exists():
+                old.unlink() if path.exists() else old.rename(path)
+        except OSError as e:
+            log.warning("No se pudo renombrar %s: %s", old, e)
 
 
 def enable() -> Path:
@@ -51,7 +64,7 @@ def _create(path: Path, command: str) -> Path:
         ps = (
             "$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:ESC_LNK);"
             "$s.TargetPath=$env:ESC_PY;$s.Arguments=$env:ESC_ARGS;"
-            "$s.WorkingDirectory=$env:ESC_DIR;$s.IconLocation=$env:ESC_ICON;$s.Description='Escriba - notas de reuniones locales';$s.Save()"
+            "$s.WorkingDirectory=$env:ESC_DIR;$s.IconLocation=$env:ESC_ICON;$s.Description='Notacora - notas de reuniones locales';$s.Save()"
         )
         subprocess.run(["powershell", "-NoProfile", "-Command", ps], check=True, capture_output=True,
                        env={**os.environ, "ESC_LNK": str(path), "ESC_PY": py, "ESC_DIR": str(ROOT_DIR),
@@ -59,7 +72,7 @@ def _create(path: Path, command: str) -> Path:
                             "ESC_ARGS": f"-m escriba {command}"})
     elif IS_LINUX:
         path.write_text(
-            "[Desktop Entry]\nType=Application\nName=Escriba\nComment=Notas de reuniones locales\n"
+            "[Desktop Entry]\nType=Application\nName=Notacora\nComment=Notas de reuniones locales\n"
             f"Exec=sh -c 'cd \"{ROOT_DIR}\" && exec \"{py}\" -m escriba {command}'\n"
             "X-GNOME-Autostart-enabled=true\nTerminal=false\n",
             encoding="utf-8",

@@ -141,7 +141,7 @@ class TypesDialog:
         title.configure(text="Prompt" if free else "Instrucciones")
         hint.configure(text="Tú decides el formato completo" if free else "Qué debe tener en cuenta")
         self.info.configure(text=(
-            "El modelo seguirá este prompt y escribirá la nota como pidas. Escriba solo añade la transcripción, el idioma y que "
+            "El modelo seguirá este prompt y escribirá la nota como pidas. Notacora solo añade la transcripción, el idioma y que "
             "no invente datos. Las líneas «- [ ]» serán pendientes que puedes marcar. Con modelos pequeños, cuanto más corto y claro, mejor."
             if free else "Escribe las instrucciones como se las darías a una persona. Para ver el resultado, abre una nota y pulsa "
             "«Rehacer resumen…»: se crea otra nota y la original no cambia."))

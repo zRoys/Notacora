@@ -15,7 +15,7 @@ function Assert($ok, $what) { if (-not $ok) { throw "FALLO: $what" }; Write-Host
 function Listening { [bool](Get-NetTCPConnection -LocalPort 47391 -State Listen -ErrorAction SilentlyContinue) }
 
 Assert ((Silent $Setup) -eq 0) "se instala"
-Assert (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Escriba.lnk") "acceso directo en el menú Inicio"
+Assert (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Notacora.lnk") "acceso directo en el menú Inicio"
 
 # Los tests, con el Python y el código instalados (no los del repositorio)
 $Tmp = Join-Path $env:RUNNER_TEMP "prueba"

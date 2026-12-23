@@ -13,7 +13,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-APP_NAME = "Escriba"
+APP_NAME = "Escriba"  # nombre interno: es el de la carpeta de datos, así que no cambia con la marca
 IS_WIN = sys.platform == "win32"
 IS_MAC = sys.platform == "darwin"
 IS_LINUX = sys.platform.startswith("linux")

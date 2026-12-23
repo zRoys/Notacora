@@ -10,6 +10,8 @@ from .config import IS_WIN
 
 ICON = Path(__file__).resolve().parents[1] / "assets" / "escriba.ico"
 
+LOGO = (0.40, 0.76, 0.36, 1.0, 0.60, 0.42)  # la onda de voz: alto de cada barra
+
 # Qué es cada color:
 #   BG fondo · HEAD cabecera y píldora · PANEL lista y franja de estado · FIELD campos · SOFT botón secundario
 #   LINE separadores · CONTROL borde de campos · ACTION botón principal · ACCENT foco · SELECTED selección
@@ -117,7 +119,7 @@ def init(root: tk.Tk) -> None:
     if IS_WIN and ICON.exists():
         import ctypes
 
-        # Identidad propia: la barra de tareas muestra Escriba en vez de agruparlo con Python.
+        # Identidad propia: la barra de tareas muestra Notacora en vez de agruparlo con Python.
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Escriba")
         root.iconbitmap(default=str(ICON))
     st = ttk.Style(root)
@@ -203,6 +205,16 @@ def button(parent, text: str, command, kind: str = "", glyph: str = "", **kw) ->
     b.bind("<Enter>", lambda e: b["state"] == "normal" and b.configure(bg=hover), add="+")
     b.bind("<Leave>", lambda e: b.configure(bg=bg), add="+")
     return b
+
+
+def logo(parent, height: int = 22) -> tk.Canvas:
+    """La onda del logo, con el color de acento del tema."""
+    h, bar, step = px(height), px(3), px(5)
+    c = tk.Canvas(parent, width=step * (len(LOGO) - 1) + bar + 2, height=h, bg=parent["bg"], highlightthickness=0)
+    for i, part in enumerate(LOGO):
+        x, half = i * step + bar / 2 + 1, (h * part - bar) / 2
+        c.create_line(x, h / 2 - half, x, h / 2 + half, width=bar, capstyle="round", fill=C.ACCENT)
+    return c
 
 
 def text_box(parent, height: int) -> tk.Text:

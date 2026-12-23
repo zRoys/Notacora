@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Instalador de Escriba para Linux.
+# Instalador de Notacora para Linux.
 # Uso:  ./install.sh          (argumentos extra se pasan al lanzador, p. ej. ./install.sh -y)
 set -euo pipefail
 cd "$(dirname "$0")"
 
-echo "Escriba · instalador para Linux"
+echo "Notacora · instalador para Linux"
 
 if grep -qi microsoft /proc/version 2>/dev/null; then
   echo "Estás en WSL: desde aquí no se puede grabar el audio de Windows."

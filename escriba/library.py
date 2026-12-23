@@ -57,7 +57,7 @@ def _warn_once(path: Path, reason: object) -> None:
 def read(path: Path) -> Note | None:
     m = _NAME.match(path.stem)
     if not m:
-        return None  # no es una nota de Escriba
+        return None  # no es una nota de Notacora
     try:
         start = dt.datetime.strptime(f"{m[1]} {m[2]}", "%Y-%m-%d %H%M")
     except ValueError:
@@ -273,7 +273,7 @@ def edited(text: str, new_body: str, new_transcript: str | None = None) -> str:
             comment = meta_comment({**info, **({"user_notes": typed} if typed else {})}) + "\n"
     new = new_body + (tail or "\n") + comment
     if body(new) != new_body + "\n" or segments(new) != expected:
-        raise ValueError("Hay una línea que Escriba usa para separar la transcripción; cámbiala o bórrala")
+        raise ValueError("Hay una línea que Notacora usa para separar la transcripción; cámbiala o bórrala")
     return new
 
 

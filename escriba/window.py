@@ -10,7 +10,7 @@ from tkinter import filedialog, font, messagebox, ttk
 from . import autostart, config, library, model_dialog, notes, templates, theme, types_dialog
 from .config import get_logger
 from .note_list import NoteList, fit  # noqa: F401
-from .theme import C, BOLD, FAMILY, FONT, SMALL, button, icon, px, title_bar
+from .theme import C, BOLD, FAMILY, FONT, SMALL, button, icon, logo, px, title_bar
 
 log = get_logger("window")
 MEASURE = 72  # caracteres por línea como máximo: más ancho cansa al leer
@@ -78,7 +78,7 @@ def confirm(parent: tk.Misc, title: str, message: str, action: str, keep: str) -
     """Pregunta con botones que dicen lo que hacen, en vez de Sí/No. Esc o cerrar = `keep`."""
     w = tk.Toplevel(parent, bg=C.BG, padx=px(22), pady=px(18))
     w.withdraw()
-    w.title("Escriba")
+    w.title("Notacora")
     w.resizable(False, False)
     w.attributes("-topmost", True)  # la píldora también lo es: no debe taparla
     answer = []
@@ -117,9 +117,9 @@ class MainWindow:
         self._drawn: tuple | None = None  # lo que muestra ahora el lector
         w = self.win = tk.Toplevel(app.root, bg=C.BG)
         w.withdraw()
-        w.title("Escriba")
+        w.title("Notacora")
         w.geometry(f"{px(1040)}x{px(680)}")
-        w.minsize(px(800), px(420))
+        w.minsize(px(900), px(420))
         w.protocol("WM_DELETE_WINDOW", self.hide)
         w.bind("<Control-f>", lambda e: self.search.focus_set())
         w.bind("<Control-e>", lambda e: self._edit())
@@ -127,6 +127,9 @@ class MainWindow:
 
         top = tk.Frame(w, bg=C.HEAD, padx=px(14), pady=px(10))
         top.pack(fill="x")
+        logo(top).pack(side="left")
+        tk.Label(top, text="Notacora", bg=C.HEAD, fg=C.FG, font=(FAMILY, 14, "bold")).pack(side="left", padx=(px(8), 0))
+        tk.Frame(top, bg=C.LINE, width=1).pack(side="left", fill="y", padx=px(16))
         self.btn_rec = button(top, "●  Grabar", self._record, "record", width=11)
         self.btn_rec.pack(side="left")
         self.type = ttk.Combobox(top, state="readonly", width=18, height=20, font=FONT)
@@ -521,7 +524,7 @@ class MainWindow:
             if not library.toggle_task(self.note.path, index, raw):
                 self.app.warn("La nota había cambiado; reintenta")
         except (OSError, UnicodeDecodeError) as e:
-            messagebox.showerror("Escriba", f"No se pudo guardar el cambio:\n{e}", parent=self.win)
+            messagebox.showerror("Notacora", f"No se pudo guardar el cambio:\n{e}", parent=self.win)
         # Fuera del evento: al recargar se borran las etiquetas que lo están despachando.
         def reload():
             self.refresh()
@@ -554,7 +557,7 @@ class MainWindow:
         for text, fnt, color, gap in (
                 ("Haz una prueba antes de tu próxima reunión", (FAMILY, 16, "bold"), C.FG, px(10)),
                 (f"Pulsa «Grabar una prueba», habla más de {seconds} segundos y pulsa «Terminar». "
-                 "Escriba escribirá la nota y la verás aquí.", (FAMILY, 11), C.FG, px(18))):
+                 "Notacora escribirá la nota y la verás aquí.", (FAMILY, 11), C.FG, px(18))):
             tk.Label(f, text=text, bg=C.BG, fg=color, font=fnt, anchor="w", justify="left", wraplength=px(480)).pack(
                 fill="x", pady=(0, gap))
         self.btn_try = button(f, "Grabar una prueba", self._record, "primary")
@@ -677,7 +680,7 @@ class Settings:
         cfg = app.cfg
         w = self.win = tk.Toplevel(parent, bg=C.BG, padx=px(20), pady=px(16))
         w.withdraw()
-        w.title("Ajustes de Escriba")
+        w.title("Ajustes de Notacora")
         w.resizable(False, False)
         w.bind("<Escape>", lambda e: self._cancel())
         w.protocol("WM_DELETE_WINDOW", self._cancel)
@@ -712,7 +715,7 @@ class Settings:
         self._label(3, "Idioma de las reuniones", "Fijarlo evita errores si siempre es el mismo")
         ttk.Combobox(w, textvariable=self.lang, values=list(self.langs), state="readonly", font=FONT).grid(
             row=3, column=1, sticky="ew", pady=px(6))
-        self._label(4, "Tema", "Colores de Escriba")
+        self._label(4, "Tema", "Colores de Notacora")
         ttk.Combobox(w, textvariable=self.theme, values=list(self.themes), state="readonly", font=FONT).grid(
             row=4, column=1, sticky="ew", pady=px(6))
         self._label(5, "Modelo de resumen", "En tu equipo o por internet")
@@ -726,7 +729,7 @@ class Settings:
         for i, (var, text) in enumerate((
                 (self.auto, "Grabar solo al detectar una reunión (Teams, Zoom…)"),
                 (self.browsers, "Detectar también las reuniones en el navegador (Meet)"),
-                (self.login, "Abrir Escriba al iniciar sesión"),
+                (self.login, "Abrir Notacora al iniciar sesión"),
                 (self.audio, "Conservar el audio después de crear la nota")), 6):
             box = ttk.Checkbutton(w, text=text, variable=var)
             box.grid(row=i, column=0, columnspan=2, sticky="w", pady=px(4), padx=(px(26) if var is self.browsers else 0, 0))
@@ -806,7 +809,7 @@ class Settings:
                                     "whisper": {"language": self.langs[self.lang.get()]}})
         except Exception as e:  # noqa: BLE001
             log.exception("No se pudieron guardar los ajustes")
-            messagebox.showerror("Escriba", f"No se pudieron guardar los ajustes:\n{e}", parent=self.win)
+            messagebox.showerror("Notacora", f"No se pudieron guardar los ajustes:\n{e}", parent=self.win)
             return
         if self.auto.get() != self.app.auto:
             self.app.set_auto(self.auto.get())
