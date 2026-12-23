@@ -11,7 +11,7 @@ try:
 except Exception:  # noqa: BLE001  (sin servidor de audio, p. ej. en CI)
     sys.modules["soundcard"] = types.ModuleType("soundcard")
 
-from escriba import app as app_mod, library, notes, sessions  # noqa: E402
+from escriba import app as app_mod, blocks, library, notes, sessions  # noqa: E402
 from test_sessions import make  # noqa: E402
 
 
@@ -47,7 +47,7 @@ def app(tmp_path, monkeypatch):
     a.pill = FakePill()
     a.pill.win = None
     a.notes = types.SimpleNamespace(reset=lambda **k: None)
-    a.window = types.SimpleNamespace(visible=False)
+    a.window = types.SimpleNamespace(visible=False, leave=lambda: True)
     a.rec = a.session = a.failed = a.writing_since = a.inactive_since = a.progress_pct = None
     a.foreground = 0
     a.settings = None
@@ -116,9 +116,10 @@ def test_user_headings_survive_for_redo(tmp_path):
 def test_task_lines_match_the_file_with_unusual_separators(tmp_path):
     meta = {**META, "user_notes": "uno\u2028dos"}  # separador que traen algunos textos pegados
     n = library.read(notes.save(notes.render(NOTE, SEGS, meta, "es"), "T", META, tmp_path))
-    raw = n.text.split("\n")
-    i = next(i for i, ln in enumerate(library.lines(n.text)) if "Medir" in ln)
-    assert "Medir" in raw[i] and library.toggle_task(n.path, i, raw[i])
+    rows = library.lines(library.body(n.text))
+    (start, end, task), = blocks.shown(rows, True, "actions")
+    new = blocks.apply(rows, [(start, end, task)], [task._replace(done=True)], True, "actions")
+    assert [a for a, b in zip(rows, new) if a != b] == ["- [ ] Medir"] and new[start] == "- [x] Medir"
 
 
 def test_window_shows_why_something_failed(app):

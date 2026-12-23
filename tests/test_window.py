@@ -39,7 +39,8 @@ def win(request, tmp_path):
 
 
 def text(w):
-    return w.view.get("1.0", "end")
+    """Lo que se ve, con los separadores como «|»."""
+    return "".join("|" if kind == "image" else value for kind, value, _ in w.view.dump("1.0", "end", text=True, image=True))
 
 
 def test_groups_by_day_and_then_by_month():
@@ -49,10 +50,10 @@ def test_groups_by_day_and_then_by_month():
 
 
 def test_each_tab_shows_its_part(win):
-    assert win.title["text"] == "Nueva" and "Fecha acordada" in text(win) and "presupuesto" not in text(win)
+    assert win._title() == "Nueva" and "Fecha acordada" in text(win) and "presupuesto" not in text(win)
     assert "Teams" not in text(win) and "Teams" in win.facts["app"]["text"]
     win._show_tab("actions")
-    assert "Probar pagos  ·  jueves" in text(win) and "Medir" in text(win) and "Fecha acordada" not in text(win)
+    assert "Probar pagos|jueves" in text(win) and "Medir" in text(win) and "Fecha acordada" not in text(win)
     win._show_tab("decisions")
     assert "Salir el 15" in text(win) and "Medir" not in text(win)
     win._show_tab("transcript")
@@ -62,7 +63,7 @@ def test_each_tab_shows_its_part(win):
 def test_list_with_keyboard_filter_and_empty_tab(win):
     win._show_tab("actions")
     win.list._move(1)
-    assert win.note.title == "Vieja" and "No hay tareas" in text(win)
+    assert win.note.title == "Vieja" and "No hay tareas" in win.editor.hint["text"] and win.editor.hint.winfo_manager()
     win._set_filter("open")
     win._fill()
     assert [n.title for n in win.shown.values()] == ["Nueva"] and win.note.title == "Nueva"
@@ -75,8 +76,8 @@ def test_list_with_keyboard_filter_and_empty_tab(win):
 
 def test_task_is_marked_in_the_file_and_the_count_changes(win):
     win._show_tab("actions")
-    next(iter(win._boxes.values())).invoke()
-    win.win.update()
+    next(iter(win.editor.boxes.values())).invoke()
+    win.flush()
     assert library.read(win.note.path).open_tasks == 1 and win.tabs["actions"][0]["text"] == "Tareas (1)"
 
 

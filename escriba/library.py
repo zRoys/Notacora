@@ -183,18 +183,6 @@ def metadata(note: Note) -> dict:
             "duration": _seconds(dur) if re.fullmatch(r"\d+(:\d\d){1,2}", dur) else 0}
 
 
-def toggle_task(path: Path, index: int, expected: str) -> bool:
-    """Marca o desmarca un pendiente. No toca nada si el archivo cambió mientras tanto."""
-    raw = path.read_bytes().decode("utf-8")
-    lines = raw.split("\n")
-    if index >= len(lines) or lines[index].rstrip("\r") != expected or not (m := _TASK.match(expected)):
-        return False
-    a, b = m.span(2)
-    lines[index] = lines[index][:a] + ("x" if m[2] == " " else " ") + lines[index][b:]
-    path.write_bytes("\n".join(lines).encode("utf-8"))
-    return True
-
-
 # ------------------------------------------------------------------ edición
 def _tail(text: str) -> str:
     """Lo que sigue a `body`: la transcripción, sin los metadatos."""

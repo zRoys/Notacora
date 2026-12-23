@@ -40,16 +40,6 @@ def test_scan_ignores_other_files_and_search_folds_accents(tmp_path):
     assert library.scan(tmp_path / "no-existe") == []
 
 
-def test_toggle_task_only_changes_that_line(tmp_path):
-    p = tmp_path / "n.md"
-    p.write_bytes("# T\r\n- [ ] **Ana**: x [ ] y\r\nfin".encode())
-    line = "- [ ] **Ana**: x [ ] y"
-    assert library.toggle_task(p, 1, line)
-    assert p.read_bytes() == "# T\r\n- [x] **Ana**: x [ ] y\r\nfin".encode()
-    assert not library.toggle_task(p, 1, line)  # el archivo ya cambió: no se toca
-    assert library.toggle_task(p, 1, line.replace("[ ]", "[x]", 1)) and b"- [ ] **Ana**" in p.read_bytes()
-
-
 def test_custom_templates(tmp_path, monkeypatch):
     monkeypatch.setattr(templates, "TEMPLATES_DIR", tmp_path)
     (tmp_path / "retro.json").write_text('{"name": "Retro", "focus": "Focus on improvements."}', encoding="utf-8")

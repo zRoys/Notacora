@@ -100,6 +100,8 @@ class App:
     def _change_theme(self):
         """Vuelve a crear las ventanas con los colores nuevos, sin perder lo que había en ellas."""
         self.notes.flush()
+        if not self.window.leave():
+            return
         pill, notes, window = self.pill, self.notes, self.window
         self._build_ui()
         if pill.state != "hidden":
@@ -330,6 +332,8 @@ class App:
     def quit(self):
         if self.can_quit() and self.editor and self.editor.win.winfo_exists() and not self.editor.close():
             return
+        if self.can_quit() and not self.window.leave():
+            return
         if self.can_quit():  # con la pregunta abierta pudo empezar una reunión
             log.info("Notacora cerrada desde el menú")
             if self.settings and self.settings.models:
@@ -555,7 +559,8 @@ class App:
         log.info("Resultado: %s", result)
         path = result.get("path")
         if path and self.window.visible:
-            self.window.refresh(select=None if self.rec is not None or quiet else path)
+            # Si está escribiendo en otra nota, no se le cambia: lo que teclee iría a parar a la nueva.
+            self.window.refresh(select=None if self.rec is not None or quiet or self.window.typing else path)
         if self.rec is not None:  # ya empezó otra reunión: no tapar su píldora
             return
         if quiet and (result.get("discarded") or self.foreground):

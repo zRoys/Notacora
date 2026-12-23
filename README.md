@@ -50,7 +50,7 @@
 | 💻 **Hecho para equipos modestos** | El instalador analiza tu hardware y **elige los modelos según tus especificaciones**. Funciona sin GPU (p. ej. un i5 con 8-16 GB). |
 | 🪶 **No estorba** | Esperando ocupa ~50 MB de RAM. Los modelos solo se cargan al procesar y se liberan al terminar. |
 | 🗂️ **Todo a mano** | Tus reuniones por fecha, con búsqueda y filtros. Cada nota tiene pestañas de resumen, tareas, decisiones y transcripción, y los pendientes se marcan con un clic. |
-| 📝 **Se puede corregir** | Edita la nota y la transcripción desde la propia ventana y rehaz el resumen con el texto corregido. |
+| 📝 **Se escribe encima** | Haz clic en la nota y escribe, como en Word o Notion: se ve con formato y se guarda sola. |
 | ✍️ **Tus apuntes mandan** | Escribe lo importante durante la reunión (**✎**) y el resumen lo tendrá en cuenta. Tu texto se guarda tal cual. |
 | 👥 **Sabe quién habló** | Graba tu micrófono ("Yo") y el audio del sistema ("Otros") por separado, y elimina el eco si no usas audífonos. |
 
@@ -208,7 +208,10 @@ Se revisó el avance de la migración a AWS y se eligió Athena con límites de 
 - **Icono junto al reloj** (Windows): un clic abre la ventana; con el botón derecho puedes grabar, cambiar de modo o salir. Se pone rojo al grabar y ámbar al crear la nota. Si no lo ves, está tras la flecha **^**: arrástralo a la barra para dejarlo fijo. En Linux, el modo manual muestra en su lugar un botón flotante.
 - **Abrir Notacora**: acceso directo **Notacora** en el menú Inicio (o de aplicaciones). Muestra tus notas; si ya estaba abierta, trae su ventana al frente.
 - **✎ Mis apuntes**: escribe durante la reunión; se guarda solo. **Tipo de reunión** (General, Seguimiento, Cliente, Entrevista…): cambia en qué se fija el resumen.
-- **Editar** (Ctrl+E): corrige o añade texto en la nota y en la transcripción, y guarda con Ctrl+S. Si después rehaces el resumen, usa la transcripción corregida.
+- **Corregir o añadir**: haz clic en el título, el resumen, las tareas, las decisiones o la transcripción y escribe. Se guarda solo; Ctrl+Z deshace. Si después rehaces el resumen, usa la transcripción corregida.
+  - Al empezar una línea, `- ` crea una lista, `[] ` una tarea, `## ` un título y `### ` un subtítulo. `**texto**` o Ctrl+B lo pone en negrita.
+  - Intro continúa la lista y, en un elemento vacío, sale de ella. Retroceso al principio quita el formato. Ctrl+Intro marca la tarea.
+  - **Ctrl+E** abre la nota entera en Markdown, para cambiar también los datos de la cabecera (p. ej. los participantes).
 - **Rehacer resumen…**: vuelve a resumir una nota guardada con otro tipo de reunión. Crea una nota nueva; la original no se toca.
 - **⋯** en la píldora (o clic derecho): ver las notas, tipo de reunión, descartar la grabación, *detección automática*, ajustes o salir. La píldora solo aparece al grabar, procesar o avisar de algo.
 - **⏸** pausa / **▶** reanuda · **⏹** detiene (no vuelve a grabar hasta que acabe esa reunión). La píldora se puede arrastrar y recuerda su sitio.
