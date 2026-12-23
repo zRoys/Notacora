@@ -25,6 +25,9 @@ LLM_CATALOG = {
 # Segundos de cómputo por segundo de audio en CPU de referencia (int8, beam 1).
 # Medido con voz real (3 min, TTS en español): error de palabras base 11.4 %, small 9.2 %, turbo 4.5 %.
 WHISPER_CPU_RTF = {"base": 0.032, "small": 0.080, "large-v3-turbo": 0.215}
+# RAM (GB) que ocupa el modelo de notas al escribir. Los qwen están medidos (8192 de contexto); los de 4b, estimados.
+LLM_RAM_GB = {"qwen3.5:0.8b": 1.7, "qwen3.5:2b": 2.9, "gemma3:4b": 4.5, "qwen3.5:4b": 4.5}
+WHISPER_RAM_GB = {"base": 0.6, "small": 1.0, "large-v3-turbo": 2.0}
 WHISPER_GB = {"base": 0.15, "small": 0.5, "large-v3-turbo": 1.6}
 
 

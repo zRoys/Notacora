@@ -502,6 +502,8 @@ class App:
         self.progress_pct = msg.get("pct", 0) if msg["progress"] == "transcribe" else None
         if msg["progress"] == "transcribe":
             self.progress_text, self.writing_since = f"Transcribiendo… {msg.get('pct', 0)} %", None
+        elif msg["progress"] == "memory":
+            self.progress_text, self.writing_since = "Esperando memoria libre: cierra algún programa", None
         elif msg["progress"] == "notes":
             part = f" {msg['part']}/{msg['parts']}" if msg.get("parts", 1) > 1 else ""
             self.progress_text = f"Escribiendo notas{part}…"

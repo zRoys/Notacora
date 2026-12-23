@@ -4,7 +4,7 @@ on:
   push:
     branches: ["**"]
     tags: ["v*"]
-    paths: ["installer/**", ".github/workflows/installer.yml"]
+    paths: ["installer/**", "escriba/**", "requirements.txt", ".github/workflows/installer.yml"]
 permissions:
   contents: read
 jobs:

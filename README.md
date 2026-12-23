@@ -119,6 +119,7 @@ flowchart LR
 
 - **Detección.** En Windows combina las sesiones de captura activas del motor de audio (`IAudioSessionManager2`) con el registro de privacidad del micrófono, que cubre al Teams nuevo. En Linux lee los flujos de captura de PulseAudio/PipeWire (`pactl`).
 - **Notas.** El LLM recibe un prompt de "asistente experto en actas" y un **esquema JSON** que Ollama obliga a respetar, algo clave con modelos pequeños. Las reuniones largas se resumen por partes y luego se unen.
+- **Poca memoria.** El audio se transcribe por partes de 10 minutos y con prioridad baja, para no trabar el equipo. Si el modelo de notas no cabe en la memoria libre se usa el de respaldo, y si tampoco cabe se espera hasta 5 minutos. Puedes rehacer el resumen después, con más memoria libre.
 - **Limpieza.** Se descartan las frases que Whisper inventa en los silencios ("¡Suscríbete!", "Gracias por ver el video"…).
 
 ## 📊 Perfiles según tu equipo

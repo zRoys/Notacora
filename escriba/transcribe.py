@@ -40,10 +40,30 @@ def prepare_cuda() -> None:
                         pass
 
 
-def load_pcm(path: Path) -> np.ndarray:
-    if not path.exists() or path.stat().st_size < SAMPLE_RATE * 2:
-        return np.zeros(0, dtype=np.float32)
-    return np.fromfile(path, dtype="<i2").astype(np.float32) / 32768.0
+CHUNK_SECONDS = 600
+
+
+def _samples(path: Path) -> int:
+    return path.stat().st_size // 2 if path.exists() else 0
+
+
+def read_chunks(path: Path, seconds: float = CHUNK_SECONDS):
+    """Lee la pista por partes (segundo inicial, audio): una hora entera ocuparía cientos de MB.
+    Corta en el momento más silencioso del final de cada parte, para no partir palabras."""
+    total, pos, size = _samples(path), 0, int(seconds * SAMPLE_RATE)
+    while pos < total:
+        pcm = np.fromfile(path, dtype="<i2", count=size, offset=pos * 2)
+        if not pcm.size:
+            return
+        if pos + pcm.size < total:
+            step = SAMPLE_RATE // 2
+            tail = pcm[-min(30 * SAMPLE_RATE, pcm.size // 2):]
+            blocks = tail[:tail.size // step * step].reshape(-1, step).astype(np.float32)
+            if len(blocks):
+                quiet = int(np.square(blocks).mean(axis=1).argmin())
+                pcm = pcm[:pcm.size - tail.size + quiet * step + step // 2]
+        yield pos / SAMPLE_RATE, pcm.astype(np.float32) / 32768.0
+        pos += pcm.size
 
 
 # Frases que Whisper inventa en silencios (aprendidas de subtítulos de internet).
@@ -89,13 +109,13 @@ def load_model(wcfg: dict):
                         cpu_threads=int(wcfg.get("cpu_threads") or 0), download_root=str(MODELS_DIR))
 
 
-def transcribe(tracks: list[tuple[str, np.ndarray]], wcfg: dict, progress=None) -> tuple[list[dict], str | None, dict]:
-    """tracks: [(hablante, audio)]. Devuelve (segmentos, idioma, métricas).
+def transcribe(tracks: list[tuple[str, Path]], wcfg: dict, progress=None) -> tuple[list[dict], str | None, dict]:
+    """tracks: [(hablante, archivo PCM)]. Devuelve (segmentos, idioma, métricas).
     Si la GPU falla, reintenta en CPU con el modelo `small`."""
     attempts = [wcfg]
     if wcfg["device"] != "cpu":
         attempts.append({**wcfg, "device": "cpu", "compute_type": "int8", "model": wcfg.get("cpu_fallback_model", "small"), "beam_size": 1})
-    audio_s = sum(a.size for _, a in tracks) / SAMPLE_RATE
+    audio_s = sum(_samples(p) for _, p in tracks) / SAMPLE_RATE
     last = None
     for cfg in attempts:
         model = None
@@ -104,22 +124,24 @@ def transcribe(tracks: list[tuple[str, np.ndarray]], wcfg: dict, progress=None) 
             model = load_model(cfg)
             out, lang, done = [], wcfg.get("language"), 0.0
             # Primero la pista con más audio: su idioma se fija para la otra.
-            for who, audio in sorted(tracks, key=lambda t: -t[1].size):
-                track_s = audio.size / SAMPLE_RATE
-                if audio.size < SAMPLE_RATE or float(np.abs(audio).max()) < 1e-3:
-                    done += track_s
-                    continue
-                segs, info = model.transcribe(audio, language=lang, vad_filter=True,
-                                              beam_size=int(cfg.get("beam_size", 1)),
-                                              condition_on_previous_text=False)
-                for s in segs:
-                    if s.text.strip() and not looks_hallucinated(s):
-                        out.append({"start": s.start, "end": s.end, "who": who, "text": s.text.strip()})
-                    if progress:
-                        progress(min(99, int(100 * (done + s.end) / max(audio_s, 1))))
-                done += track_s
-                if lang is None and info.language_probability > 0.5:
-                    lang = info.language
+            for who, path in sorted(tracks, key=lambda t: -_samples(t[1])):
+                for at, audio in read_chunks(path):
+                    if audio.size < SAMPLE_RATE or float(np.abs(audio).max()) < 1e-3:
+                        continue
+                    segs, info = model.transcribe(audio, language=lang, vad_filter=True,
+                                                  beam_size=int(cfg.get("beam_size", 1)),
+                                                  condition_on_previous_text=False)
+                    kept = 0
+                    for s in segs:
+                        if s.text.strip() and not looks_hallucinated(s):
+                            out.append({"start": at + s.start, "end": at + s.end, "who": who, "text": s.text.strip()})
+                            kept += 1
+                        if progress:
+                            progress(min(99, int(100 * (done + at + s.end) / max(audio_s, 1))))
+                    # Solo fija el idioma una parte con voz de verdad
+                    if lang is None and kept and info.language_probability > 0.5:
+                        lang = info.language
+                done += _samples(path) / SAMPLE_RATE
             secs = time.time() - t0
             metrics = {"device": cfg["device"], "model": cfg["model"], "audio_s": round(audio_s, 1),
                        "whisper_s": round(secs, 1), "rtf": round(secs / max(audio_s, 1), 3)}

@@ -11,18 +11,74 @@ import gc
 import json
 import shutil
 import sys
+import threading
 import time
 from pathlib import Path
 
+import psutil
+
 from . import config, library, llm, notes, sessions, templates
-from .config import DATA_DIR, get_logger
-from .transcribe import drop_echo, load_pcm, transcribe
+from .config import DATA_DIR, IS_WIN, get_logger
+from .profiles import LLM_RAM_GB, WHISPER_RAM_GB
+from .transcribe import drop_echo, transcribe
 
 log = get_logger("worker")
 
 
 def emit(**msg) -> None:
     print(json.dumps(msg, ensure_ascii=False), flush=True)
+
+
+def _lower_priority(proc: psutil.Process) -> None:
+    low = psutil.BELOW_NORMAL_PRIORITY_CLASS if IS_WIN else 10
+    try:
+        if proc.nice() != low:
+            proc.nice(low)
+    except psutil.Error:
+        pass
+
+
+def yield_cpu() -> None:
+    """Que el equipo siga respondiendo mientras se procesa. Ollama sube la prioridad de su modelo: se vigila."""
+    me = psutil.Process()
+    _lower_priority(me)
+
+    def watch():
+        while True:
+            try:
+                for child in me.children(recursive=True):
+                    _lower_priority(child)
+            except psutil.Error:
+                pass
+            time.sleep(1)
+
+    threading.Thread(target=watch, daemon=True).start()
+
+
+def free_gb() -> float:
+    return psutil.virtual_memory().available / 1024**3
+
+
+def wait_for_memory(need_gb: float, minutes: float = 5) -> bool:
+    """Espera a que haya memoria libre. Pasado el tiempo se intenta igualmente; el audio ya está guardado."""
+    deadline = time.monotonic() + minutes * 60
+    while free_gb() < need_gb:
+        if time.monotonic() >= deadline:
+            log.warning("Sigue habiendo poca memoria: %.1f GB libres, harían falta %.1f", free_gb(), need_gb)
+            return False
+        emit(progress="memory")
+        time.sleep(3)
+    return True
+
+
+def models_that_fit(models: list[str]) -> list[str]:
+    """Quita los modelos que no caben ahora; el último queda siempre."""
+    for i, model in enumerate(models[:-1]):
+        if free_gb() >= LLM_RAM_GB.get(model, 0):
+            return models[i:]
+        log.warning("%.1f GB libres no bastan para %s: se usa uno más ligero", free_gb(), model)
+    wait_for_memory(LLM_RAM_GB.get(models[-1], 0))
+    return models[-1:]
 
 
 def _is_memory_error(e: Exception) -> bool:
@@ -41,6 +97,8 @@ def write_notes(cfg: dict, lines: list[str], lang: str, meta: dict) -> tuple[dic
         return llm.empty_notes(), {}
     start = dt.datetime.fromisoformat(meta["start"])
     models = [lcfg["model"]] + ([lcfg["fallback_model"]] if lcfg.get("fallback_model") else [])
+    if cfg["whisper"]["device"] == "cpu":  # con GPU el modelo va en su propia memoria
+        models = models_that_fit(models)
     server = llm.Ollama(lcfg)
     try:
         server.start()
@@ -83,10 +141,11 @@ def process(session: Path) -> dict:
         return {"ok": False, "discarded": True, "reason": f"Muy corta: mínimo {cfg['min_meeting_seconds']} s"}
 
     emit(progress="transcribe", pct=0)
-    tracks = [("others", load_pcm(session / "system.pcm")), ("me", load_pcm(session / "mic.pcm"))]
+    if cfg["whisper"]["device"] == "cpu":
+        wait_for_memory(WHISPER_RAM_GB.get(cfg["whisper"]["model"], 0))
+    tracks = [("others", session / "system.pcm"), ("me", session / "mic.pcm")]
     segments, lang, wmetrics = transcribe(tracks, cfg["whisper"],
                                           progress=lambda pct: emit(progress="transcribe", pct=pct))
-    del tracks
     gc.collect()
     lang = lang or cfg["whisper"].get("language") or "en"
     me, others = llm._labels(lang, cfg.get("user_name", ""))
@@ -146,6 +205,7 @@ def redo(path: Path, template: str) -> dict:
 
 
 def main() -> None:
+    yield_cpu()
     try:
         if sys.argv[1] == "--redo":
             result = redo(Path(sys.argv[2]), sys.argv[3])
