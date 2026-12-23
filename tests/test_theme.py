@@ -18,7 +18,8 @@ def contrast(a: str, b: str) -> float:
 
 PAIRS = [(4.5, "FG", b) for b in ("BG", "HEAD", "PANEL", "FIELD", "SOFT", "LINE", "SELECTED", "HIT")]
 PAIRS += [(4.5, "MUTED", b) for b in ("BG", "HEAD", "PANEL")]
-PAIRS += [(4.5, "white", b) for b in ("ACTION", "ACTION_HOVER", "RED_BTN", "RED_HOVER")]
+PAIRS += [(4.5, "white", b) for b in ("ACTION", "ACTION_HOVER", "RED_HOVER")]
+PAIRS += [(3.5, "white", "RED_BTN")]  # rojo de grabar elegido por diseño; el texto va en negrita
 PAIRS += [(4.5, "RED", b) for b in ("BG", "PANEL")] + [(4.5, "AMBER", b) for b in ("BG", "PANEL")]
 PAIRS += [(3, "CONTROL", b) for b in ("BG", "HEAD", "PANEL", "FIELD")]  # bordes de campos
 PAIRS += [(3, "ACCENT", b) for b in ("BG", "HEAD", "PANEL", "FIELD", "SOFT")]  # foco
@@ -34,9 +35,9 @@ def test_every_theme_is_readable(key):
     assert not low
 
 
-def test_green_is_the_main_theme_and_unknown_names_fall_back_to_it():
-    assert config.DEFAULTS["theme"] == theme.DEFAULT == "verde"
-    theme.use("oscuro")
-    assert theme.C.dark
+def test_dark_is_the_main_theme_and_unknown_names_fall_back_to_it():
+    assert config.DEFAULTS["theme"] == theme.DEFAULT == "oscuro"
+    theme.use("verde")
+    assert not theme.C.dark
     theme.use("no-existe")
-    assert theme.C.name == "Verde claro"
+    assert theme.C.name == "Oscuro"

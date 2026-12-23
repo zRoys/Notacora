@@ -109,7 +109,7 @@ DEFAULTS: dict = {
     "user_name": "",
     "notes_dir": str(default_notes_dir()),
     "format": "md",
-    "theme": "verde",  # colores: ver PALETTES en theme.py
+    "theme": "oscuro",  # colores: ver PALETTES en theme.py
     "template": "general",  # tipo de reunión por defecto (ver templates.py)
     "auto_detect": True,  # False = no vigilar el micrófono; grabar solo con el botón "Grabar"
     "apps": _APPS,

@@ -201,7 +201,7 @@ class App:
             return "No se pudo crear la nota. El audio sigue guardado.", "error"
         if self.notice:
             return self.notice, ""
-        return ("Graba solo al detectar una reunión" if self.auto else ""), ""
+        return ("Detección automática activada" if self.auto else ""), ""
 
     def _busy_text(self) -> str:
         if self.writing_since is not None:

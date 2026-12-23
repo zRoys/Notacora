@@ -197,6 +197,7 @@ Se revisó el avance de la migración a AWS y se eligió Athena con límites de 
 - **⏸** pausa / **▶** reanuda · **⏹** detiene (no vuelve a grabar hasta que acabe esa reunión). La píldora se puede arrastrar y recuerda su sitio.
 - Las dos barras bajo el tiempo son el volumen de **tu micrófono** (verde) y de **los demás** (azul).
 - Al colgar muestra el progreso y luego **"✓ título"**: haz clic para leer la nota. Si algo falla, el aviso se queda hasta que pulses **Reintentar**; el audio sigue guardado.
+- **Tus reuniones**: agrupadas por fecha, con búsqueda y un filtro (con tareas pendientes, últimos 7 o 30 días). Cada nota tiene pestañas para el resumen, las tareas, las decisiones y la transcripción.
 - **Con teclado**: flechas para recorrer las notas, Ctrl+F para buscar, Tab y Espacio para marcar pendientes.
 - Las notas quedan en `Documentos/Reuniones`. Si Documentos se sincroniza con la nube (p. ej. OneDrive), se usa `Reuniones` en tu carpeta de usuario para que no salgan de tu equipo.
 - Si falla una pista de audio, la píldora avisa: **⚠ Sin tu voz** (micrófono) o **⚠ Solo tu voz** (audio del sistema). **⚠ Mic mudo** significa que el micrófono no ha dado señal en 15 s.
@@ -217,7 +218,7 @@ Lo habitual (nombre, carpeta, idioma, detección, arranque) se cambia en **Ajust
 | Clave | Para qué |
 |---|---|
 | `user_name` | tu nombre en las notas, en lugar de "Yo" |
-| `theme` | Colores: `verde` (por defecto), `cielo`, `lavanda`, `durazno`, `bosque` (verde oscuro) u `oscuro`. También en Ajustes |
+| `theme` | Colores: `oscuro` (por defecto), `verde`, `cielo`, `lavanda`, `durazno` o `bosque` (verde oscuro). También en Ajustes |
 | `auto_detect` | `true` = detectar reuniones solo · `false` = modo manual, solo con el botón **● Grabar** (se aplica sin reiniciar) |
 | `notes_dir`, `format` | dónde y en qué formato (`md` / `txt`) se guardan las notas |
 | `apps`, `detect_browsers` | qué apps cuentan como reunión; el navegador (Meet/Teams web) es opcional |

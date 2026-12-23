@@ -9,40 +9,69 @@ from tkinter import filedialog, font, messagebox, ttk
 
 from . import autostart, config, library, model_dialog, notes, templates, theme, types_dialog
 from .config import get_logger
-from .theme import C, BOLD, FAMILY, FONT, SMALL, button, px, title_bar
+from .note_list import NoteList, fit  # noqa: F401
+from .theme import C, BOLD, FAMILY, FONT, SMALL, button, icon, px, title_bar
 
 log = get_logger("window")
 MEASURE = 72  # caracteres por línea como máximo: más ancho cansa al leer
 
 MONTHS = "ene feb mar abr may jun jul ago sep oct nov dic".split()
+MONTH_NAMES = "Enero Febrero Marzo Abril Mayo Junio Julio Agosto Septiembre Octubre Noviembre Diciembre".split()
 LANGUAGES = {"Detectar automáticamente": None, "Español": "es", "Inglés": "en", "Portugués": "pt",
              "Francés": "fr", "Alemán": "de", "Italiano": "it"}
 _BOLD = re.compile(r"\*\*(.+?)\*\*")
 
 
-def when(start: dt.datetime, today: dt.date | None = None) -> str:
-    today = today or dt.date.today()
-    days = (today - start.date()).days
-    day = {0: "Hoy", 1: "Ayer"}.get(days, f"{start.day} {MONTHS[start.month - 1]}")
-    if days > 1 and start.year != today.year:
-        day += f" {start.year}"
-    return f"{day}, {start:%H:%M}"
+_TASK_TEXT = re.compile(r"(?:\*\*(?P<owner>[^*]+)\*\*: )?(?P<task>.*?)(?: \((?:fecha|due): (?P<due>[^()]+)\))?")
+TABS = {"summary": "Resumen", "actions": "Tareas", "decisions": "Decisiones", "transcript": "Transcripción"}
+NOTHING = {"summary": "Esta nota no tiene resumen.", "actions": "No hay tareas en esta reunión.",
+           "decisions": "No se anotaron decisiones en esta reunión.", "transcript": "Esta nota no tiene transcripción."}
+FILTERS = {"all": "Todas las reuniones", "open": "Con tareas pendientes", "week": "Últimos 7 días", "month": "Últimos 30 días"}
+DAYS_APART = 14  # las reuniones recientes se agrupan por día; las anteriores, por mes
 
 
-def subtitle(n: library.Note) -> str:
-    parts = [when(n.start)] + ([n.duration] if n.duration else [])
+def day(date: dt.date) -> str:
+    return f"{date.day} {MONTHS[date.month - 1]} {date.year}"
+
+
+def group(date: dt.date, today: dt.date) -> str:
+    days = (today - date).days
+    if days in (0, 1):
+        return ("Hoy", "Ayer")[days]
+    return day(date) if days < DAYS_APART else f"{MONTH_NAMES[date.month - 1]} {date.year}"
+
+
+def subtitle(n: library.Note, today: dt.date) -> str:
+    by_day = (today - n.start.date()).days < DAYS_APART
+    parts = [f"{n.start:%H:%M}" if by_day else f"{n.start.day} {MONTHS[n.start.month - 1]}, {n.start:%H:%M}"]
+    if n.duration:
+        parts.append(n.duration)
     if n.open_tasks:
         parts.append(f"{n.open_tasks} pendiente{'s' if n.open_tasks > 1 else ''}")
     return " · ".join(parts)
 
 
-def fit(text: str, width: int, measure) -> str:
-    """Recorta con "…" solo si no cabe. `measure(texto)` da el ancho."""
-    if measure(text) <= width:
-        return text
-    while text and measure(text.rstrip() + "…") > width:
-        text = text[:-1]
-    return text.rstrip() + "…"
+def section_of(heading: str) -> str:
+    """Qué apartado es, por su título en cualquier idioma. "" si es uno propio."""
+    name = heading.strip().lower()
+    return next((k for h in notes.HEADINGS.values() for k in ("summary", "decisions", "actions", "questions", "mine")
+                 if h[k].lower() == name), "")
+
+
+def put(widget: tk.Widget, **options):
+    """`configure` solo si algo cambió: repetirlo obliga a Tk a recolocar y redibujar."""
+    if getattr(widget, "last_put", None) != options:
+        widget.last_put = options
+        widget.configure(**options)
+
+
+def auto_hide(bar: ttk.Scrollbar, content: tk.Widget, first: str, last: str):
+    """Mueve la barra; sin nada que desplazar la quita, porque solo estorba."""
+    bar.set(first, last)
+    if float(first) <= 0 and float(last) >= 1:
+        bar.pack_forget()
+    elif not bar.winfo_manager() and content.winfo_manager():
+        bar.pack(side="right", fill="y", before=content)
 
 
 def confirm(parent: tk.Misc, title: str, message: str, action: str, keep: str) -> bool:
@@ -83,80 +112,104 @@ class MainWindow:
         self.shown: dict[str, library.Note] = {}
         self.note: library.Note | None = None
         self._search_job = None
+        self.tab, self.filter = "summary", "all"
+        self._looked: tuple | None = None  # nota y búsqueda para las que ya se eligió pestaña
         self._drawn: tuple | None = None  # lo que muestra ahora el lector
         w = self.win = tk.Toplevel(app.root, bg=C.BG)
         w.withdraw()
         w.title("Escriba")
-        w.geometry(f"{px(960)}x{px(620)}")
-        w.minsize(px(790), px(420))
+        w.geometry(f"{px(1040)}x{px(680)}")
+        w.minsize(px(800), px(420))
         w.protocol("WM_DELETE_WINDOW", self.hide)
         w.bind("<Control-f>", lambda e: self.search.focus_set())
         w.bind("<Control-e>", lambda e: self._edit())
         w.bind("<F5>", lambda e: self.refresh())
 
-        top = tk.Frame(w, bg=C.HEAD, padx=px(14), pady=px(12))
+        top = tk.Frame(w, bg=C.HEAD, padx=px(14), pady=px(10))
         top.pack(fill="x")
         self.btn_rec = button(top, "●  Grabar", self._record, "record", width=11)
         self.btn_rec.pack(side="left")
-        tk.Label(top, text="Tipo de reunión", bg=C.HEAD, fg=C.MUTED, font=SMALL).pack(side="left", padx=(px(16), px(6)))
-        self.type = ttk.Combobox(top, state="readonly", width=20, height=20, font=FONT)
-        self.type.pack(side="left")
+        self.type = ttk.Combobox(top, state="readonly", width=18, height=20, font=FONT)
+        self.type.pack(side="left", padx=(px(14), px(6)))
         self.type.bind("<<ComboboxSelected>>", self._type_changed)
-        button(top, "Editar…", self.edit_types).pack(side="left", padx=(px(6), 0))
-        button(top, "Ajustes", app.open_settings).pack(side="right")
-        self.hint = tk.Label(top, bg=C.HEAD, fg=C.MUTED, font=SMALL, anchor="w")
-        self.hint.pack(side="left", padx=px(16), fill="x", expand=True)
+        button(top, "Tipos de reunión", self.edit_types, "flat", "types").pack(side="left")
+        gear = icon("settings", C.FG)
+        button(top, "" if gear else "Ajustes", app.open_settings, "flat", "settings").pack(side="right")
+        state = tk.Frame(top, bg=C.HEAD)
+        state.pack(side="right", padx=px(10))
+        self.hint = tk.Label(state, bg=C.HEAD, fg=C.MUTED, font=SMALL)
+        self.hint.pack(side="right")
+        self.dot = tk.Canvas(state, width=px(8), height=px(8), bg=C.HEAD, highlightthickness=0)
+        self.dot.create_oval(0, 0, px(8) - 1, px(8) - 1, outline="", tags="dot")
+        self._dot_color = ""
+        self.dot.pack(side="right", padx=px(7))
+        tk.Frame(w, bg=C.LINE, height=1).pack(fill="x")
         self._build_strip(top)
 
         panes = self.panes = tk.PanedWindow(w, orient="horizontal", bg=C.LINE, bd=0, sashwidth=1)
         panes.pack(fill="both", expand=True)
         left = tk.Frame(panes, bg=C.PANEL)
-        tk.Label(left, text="Buscar en tus notas", bg=C.PANEL, fg=C.MUTED, font=SMALL, anchor="w").pack(
-            fill="x", padx=px(12), pady=(px(10), px(3)))
+        tk.Label(left, text="Reuniones", bg=C.PANEL, fg=C.FG, font=(FAMILY, 13, "bold"), anchor="w").pack(
+            fill="x", padx=px(12), pady=(px(12), px(8)))
+        row = tk.Frame(left, bg=C.PANEL)
+        row.pack(fill="x", padx=px(12), pady=(0, px(4)))
+        self.btn_filter = button(row, "" if icon("filter", C.FG) else "Filtrar", self._filter_menu, "", "filter")
+        self.btn_filter.pack(side="right", fill="y", padx=(px(6), 0))
         self.query = tk.StringVar()
-        self.search = ttk.Entry(left, textvariable=self.query, font=FONT)
-        self.search.pack(fill="x", padx=px(12), pady=(0, px(10)))
+        lens = icon("search", C.MUTED)
+        self.search = ttk.Entry(row, textvariable=self.query, font=FONT, width=1, style="Search.TEntry" if lens else "TEntry")
+        self.search.pack(side="left", fill="x", expand=True)
+        if lens:
+            tk.Label(self.search, image=lens, bg=C.FIELD, bd=0).place(x=px(9), rely=0.5, anchor="w")
+        self.placeholder = tk.Label(self.search, text="Buscar en tus notas", bg=C.FIELD, fg=C.MUTED, font=FONT, bd=0, cursor="xterm")
+        self.placeholder.bind("<Button-1>", lambda e: self.search.focus_set())
+        self._place_hint = lambda: self.placeholder.place(x=px(30 if lens else 9), rely=0.5, anchor="w")
+        self._place_hint()
         self.search.bind("<Escape>", lambda e: self._clear_search())
-        self.search.bind("<Down>", lambda e: self.tree.focus_set())
+        self.search.bind("<Down>", lambda e: self.list.focus_set())
         self.query.trace_add("write", self._typed)
-        button(left, "Abrir carpeta de notas", app.open_folder).pack(side="bottom", fill="x", padx=px(12), pady=px(10))
+        button(left, "Abrir carpeta de notas", app.open_folder, "flat", "folder", anchor="w").pack(
+            side="bottom", fill="x", padx=px(4), pady=px(4))
+        tk.Frame(left, bg=C.LINE, height=1).pack(side="bottom", fill="x", padx=px(12))
         box = tk.Frame(left, bg=C.PANEL)
         box.pack(fill="both", expand=True)
-        self.tree = ttk.Treeview(box, show="tree", selectmode="browse")
-        self.tree.column("#0", width=px(280))
-        bar = ttk.Scrollbar(box, command=self.tree.yview)
-
-        def scrolled(first, last):  # sin nada que desplazar, la barra solo estorba
-            bar.set(first, last)
-            if float(first) <= 0 and float(last) >= 1:
-                bar.pack_forget()
-            elif not bar.winfo_manager():
-                bar.pack(side="right", fill="y", before=self.tree)
-
-        self.tree.configure(yscrollcommand=scrolled)
-        self._list_font = font.Font(root=w, font=FONT)
-        self.tree.bind("<Configure>", lambda e: self._label_rows())
-        self.tree.pack(fill="both", expand=True)
-        self.tree.bind("<<TreeviewSelect>>", self._selected)
-        self.tree.bind("<Double-1>", lambda e: self._open())
+        bar = ttk.Scrollbar(box)
+        self.list = NoteList(box, self._selected, self._open, lambda a, b: auto_hide(bar, self.list, a, b))
+        bar.configure(command=self.list.yview)
+        self.list.pack(fill="both", expand=True)
         self.empty = tk.Frame(box, bg=C.PANEL)
         self.empty_text = tk.Label(self.empty, bg=C.PANEL, fg=C.MUTED, font=FONT, justify="center", wraplength=px(230))
         self.empty_text.pack()
-        self.empty_clear = button(self.empty, "Borrar búsqueda", self._clear_search)
+        self.empty_clear = button(self.empty, "Ver todas", self._clear_search)
         panes.add(left, width=px(310), minsize=px(220))
 
         right = tk.Frame(panes, bg=C.BG)
-        self.tools = tk.Frame(right, bg=C.BG)
-        self.tools.pack(fill="x", padx=px(20), pady=(px(10), 0))
-        self.btn_copy = button(self.tools, "Copiar", self._copy, width=9)  # ancho fijo: «Copiado ✓» no mueve el resto
-        self.btn_edit = button(self.tools, "Editar", self._edit)
-        self.btn_open = button(self.tools, "Abrir archivo", self._open)
-        self.btn_redo = button(self.tools, "Rehacer resumen…", self._redo_menu)
+        head = self.head = tk.Frame(right, bg=C.BG)
+        self.tools = tk.Frame(head, bg=C.BG)
+        self.tools.pack(fill="x", pady=(0, px(12)))
+        # Ancho fijo: «Copiado ✓» no mueve el resto. Con icono, Tk lo mide en píxeles.
+        self.btn_copy = button(self.tools, "Copiar", self._copy, "small", "copy", width=px(76) if icon("copy", C.FG) else 10)
+        self.btn_edit = button(self.tools, "Editar", self._edit, "small", "edit")
+        self.btn_open = button(self.tools, "Abrir archivo", self._open, "small", "file")
+        self.btn_redo = button(self.tools, "Rehacer resumen…", self._redo_menu, "small", "redo")
+        for b in (self.btn_redo, self.btn_open, self.btn_edit, self.btn_copy):
+            b.pack(side="right", padx=(px(6), 0))
         for b in (self.btn_copy, self.btn_edit, self.btn_open, self.btn_redo):
-            b.pack(side="left", padx=(0, px(8)))
+            b.lift()  # Tab los recorre de izquierda a derecha
+        self.title = tk.Label(head, bg=C.BG, fg=C.FG, font=(FAMILY, 18, "bold"), anchor="w", justify="left")
+        self.title.pack(fill="x")
+        self.info = tk.Frame(head, bg=C.BG)
+        self.info.pack(fill="x", pady=(px(4), px(12)))
+        self.facts = {}
+        self._facts_shown: list[str] = []
+        for key in ("date", "time", "duration", "app", "people"):
+            self.facts[key] = tk.Label(self.info, bg=C.BG, fg=C.MUTED, font=SMALL, image=icon(key, C.MUTED), compound="left",
+                                       anchor="w", justify="left")
+        for label in (self.title, self.facts["people"]):
+            label.bind("<Configure>", lambda e: e.widget.configure(wraplength=max(px(60), e.width - px(24))))
+        self._build_tabs(head)
         self._build_welcome(right)
         body = self.reader = tk.Frame(right, bg=C.BG)
-        body.pack(fill="both", expand=True, pady=(px(8), 0))
         self.view = v = tk.Text(body, bg=C.BG, fg=C.FG, relief="flat", wrap="word", font=(FAMILY, 11), padx=px(22),
                                 pady=px(8), spacing1=px(3), spacing2=px(6), spacing3=px(4), cursor="arrow", state="disabled",
                                 highlightthickness=px(2), highlightbackground=C.BG, highlightcolor=C.ACCENT, width=1, height=1, selectbackground=C.SELECTED)
@@ -164,15 +217,14 @@ class MainWindow:
         v.bind("<Button-1>", lambda e: v.configure(highlightcolor=C.BG), add="+")
         v.bind("<FocusOut>", lambda e: v.configure(highlightcolor=C.ACCENT), add="+")
         bar2 = ttk.Scrollbar(body, command=v.yview)
-        v.configure(yscrollcommand=bar2.set)
-        bar2.pack(side="right", fill="y")
+        v.configure(yscrollcommand=lambda a, b: auto_hide(bar2, v, a, b))
         v.pack(fill="both", expand=True)
-        v.tag_configure("h1", font=(FAMILY, 16, "bold"), spacing3=px(6))
-        v.tag_configure("h2", font=(FAMILY, 13, "bold"), spacing1=px(18))
+        v.tag_configure("h2", font=(FAMILY, 13, "bold"), spacing1=px(18), spacing3=px(6))
         v.tag_configure("h3", font=(FAMILY, 11, "bold"), spacing1=px(8))
         v.tag_configure("b", font=(FAMILY, 11, "bold"))
         v.tag_configure("meta", foreground=C.MUTED, font=SMALL)
         v.tag_configure("li", lmargin1=px(10), lmargin2=px(26))
+        v.tag_configure("muted", foreground=C.MUTED)
         v.tag_configure("done", foreground=C.MUTED, overstrike=True)
         v.tag_configure("hit", background=C.HIT)
         self._ch = font.Font(root=w, family=FAMILY, size=11).measure("n" * MEASURE)
@@ -181,20 +233,53 @@ class MainWindow:
         panes.add(right, minsize=px(360))
         title_bar(w)
 
+    def _build_tabs(self, parent: tk.Frame):
+        row = tk.Frame(parent, bg=C.BG)
+        row.pack(fill="x")
+        tk.Frame(parent, bg=C.LINE, height=1).pack(fill="x")
+        self.tabs = {}
+        for key, text in TABS.items():
+            cell = tk.Frame(row, bg=C.BG)
+            cell.pack(side="left", padx=(0, px(4)))
+            b = button(cell, text, lambda k=key: self._show_tab(k), "flat", key)
+            b.configure(padx=px(8))
+            b.pack()
+            mark = tk.Frame(cell, bg=C.BG, height=px(3))
+            mark.pack(fill="x")
+            self.tabs[key] = (b, mark)
+
+    def _show_tab(self, key: str):
+        if key != self.tab:
+            self.tab = key
+            self._drawn = None
+            note, self.note = self.note, None  # otra pestaña empieza por arriba
+            self._display(note)
+
+    def _paint_tabs(self, note: library.Note):
+        for key, (b, mark) in self.tabs.items():
+            on = key == self.tab
+            count = f" ({note.open_tasks})" if key == "actions" and note.open_tasks else ""
+            image = icon(key, C.ACCENT if on else C.MUTED)
+            put(b, text=TABS[key] + count, image=image, fg=C.FG if on else C.MUTED)
+            put(mark, bg=C.ACCENT if on else C.BG)
+
     # --------------------------------------------------------- ventana
     def show(self, path: str | None = None):
         if path:
             self.query.set("")
+            self._set_filter("all")
         self.refresh(select=path)
         self.win.deiconify()
         self.win.lift()
         self.win.focus_force()
-        self.tree.focus_set()  # las flechas recorren las notas desde el principio
+        self.list.focus_set()  # las flechas recorren las notas desde el principio
 
     def restore(self, old: MainWindow):
         """Continúa donde estaba la ventana anterior (al cambiar de tema)."""
         self.win.geometry(old.win.geometry())
         self.query.set(old.query.get())
+        self.tab = old.tab
+        self._set_filter(old.filter)
         if old.visible:
             self.refresh(select=str(old.note.path) if old.note else None)
             self.win.deiconify()
@@ -221,8 +306,8 @@ class MainWindow:
     def refresh_state(self):
         app = self.app
         rec = app.rec is not None
-        self.btn_rec.configure(text="■  Terminar" if rec else "●  Grabar")
-        self.btn_try.configure(state="disabled" if rec or app.processing else "normal")
+        put(self.btn_rec, text="■  Terminar" if rec else "●  Grabar")
+        put(self.btn_try, state="disabled" if rec or app.processing else "normal")
         self._refresh_strip()
         self._types = templates.load_all()
         names = [t["name"] for t in self._types.values()]
@@ -230,52 +315,74 @@ class MainWindow:
             self.type["values"] = names
         self.type.set(self._types.get(app.template, self._types[templates.DEFAULT])["name"])
         can_redo = bool(self.note and self._segments) and (app.cfg["llm"].get("mode") != "none" or app.cfg["cloud"]["provider"]) and not app.redoing
-        self.btn_redo.configure(state="normal" if can_redo else "disabled")
+        put(self.btn_redo, state="normal" if can_redo else "disabled")
 
     # ----------------------------------------------------------- lista
     def _typed(self, *_):
+        if self.query.get():
+            self.placeholder.place_forget()
+        else:
+            self._place_hint()
         if self._search_job:
             self.win.after_cancel(self._search_job)
         self._search_job = self.win.after(180, self._fill)
 
+    def _set_filter(self, key: str):
+        self.filter = key
+        on = key != "all"
+        self.btn_filter.configure(fg=C.ACCENT if on else C.FG, image=icon("filter", C.ACCENT if on else C.FG))
+
+    def _filter_menu(self):
+        menu = tk.Menu(self.win, tearoff=0)
+        self._filter_var = tk.StringVar(value=self.filter)
+        for key, text in FILTERS.items():
+            menu.add_radiobutton(label=text, value=key, variable=self._filter_var,
+                                 command=lambda k=key: (self._set_filter(k), self._fill()))
+        self._popup(menu, self.btn_filter)
+
+    def _filtered(self, today: dt.date) -> list[library.Note]:
+        if self.filter == "open":
+            return [n for n in self.items if n.open_tasks]
+        days = {"week": 7, "month": 30}.get(self.filter)
+        return [n for n in self.items if (today - n.start.date()).days < days] if days else self.items
+
     def _fill(self, select: str | None = None):
+        if self._search_job:
+            self.win.after_cancel(self._search_job)
         self._search_job = None
+        today = dt.date.today()
         select = select or (str(self.note.path) if self.note else None)
-        found = library.search(self.items, self.query.get())
-        self.tree.delete(*self.tree.get_children())
+        found = library.search(self._filtered(today), self.query.get())
         self.shown = {str(n.path): n for n in found}
+        groups: dict[str, list] = {}
         for key, n in self.shown.items():
-            self.tree.insert("", "end", iid=key)
-        self._label_rows()
+            groups.setdefault(group(n.start.date(), today), []).append((key, n.title, subtitle(n, today)))
+        self.list.fill(list(groups.items()))
         self.empty_clear.pack_forget()
         if found:
             self.empty.place_forget()
-            key = select if select in self.shown else str(found[0].path)
-            self.tree.selection_set(key)
-            self.tree.see(key)
-            self._selected()  # ya; el evento de la lista llega más tarde y no encuentra nada que cambiar
+            self.list.select(select if select in self.shown else str(found[0].path))
+            self._selected()
         else:
-            self.empty_text.configure(text="Ninguna nota contiene esas palabras.\nPrueba con menos palabras." if self.items else
-                                 "Aquí aparecerán tus notas.")
+            self.empty_text.configure(text="Ninguna reunión coincide con\nla búsqueda o el filtro." if self.items else
+                                      "Aquí aparecerán tus notas.")
             if self.items:
                 self.empty_clear.pack(pady=(px(12), 0))
             self.empty.place(relx=0.5, rely=0.35, anchor="center")
             self._display(None)
 
-    def _label_rows(self):
-        width = max(self.tree.winfo_width(), px(200)) - px(32)
-        for key, n in self.shown.items():
-            title = fit(n.title, width, self._list_font.measure)
-            self.tree.item(key, text=f" {title}\n {subtitle(n)}")
-
-    def _selected(self, _e=None):
-        sel = self.tree.selection()
-        if sel:
-            self._display(self.shown.get(sel[0]))
+    def _selected(self):
+        if self.list.selected:
+            self._display(self.shown.get(self.list.selected))
 
     # ---------------------------------------------------------- lectura
     def _display(self, note: library.Note | None):
         state = (str(note.path), note.text, self.query.get()) if note else None
+        looked = (str(note.path), self.query.get()) if note else None
+        if looked != self._looked:  # solo al llegar a la nota: después manda la pestaña que se pulse
+            self._looked = looked
+            if note and (words := library.fold(self.query.get()).split()):
+                self._tab_with(words, note)
         if note and state == self._drawn:
             self.note = note
             return
@@ -284,8 +391,8 @@ class MainWindow:
         top = self.view.yview()[0]
         self.note = note
         self._segments = library.segments(note.text) if note else []
-        for f, on, opts in ((self.tools, note, {"fill": "x", "padx": px(20), "pady": (px(10), 0)}),
-                            (self.reader, note, {"fill": "both", "expand": True, "pady": (px(8), 0)}),
+        for f, on, opts in ((self.head, note, {"fill": "x", "padx": px(24), "pady": (px(12), 0)}),
+                            (self.reader, note, {"fill": "both", "expand": True}),
                             (self.welcome, not self.items, {"fill": "x", "padx": px(36), "pady": px(36)})):
             if on and not f.winfo_manager():
                 f.pack(**opts)
@@ -298,6 +405,8 @@ class MainWindow:
             if t.startswith("task-"):
                 v.tag_delete(t)
         if note:
+            self._show_facts(note)
+            self._paint_tabs(note)
             self._render(note)
             v.tag_add("measure", "1.0", "end")
             self._highlight()
@@ -306,52 +415,84 @@ class MainWindow:
         v.configure(state="disabled")
         self.refresh_state()
 
+    def _tab_with(self, words: list[str], note: library.Note):
+        """Al buscar, abre la transcripción si las palabras solo están ahí."""
+        inside = any(w in library.fold(library.body(note.text)) for w in words)
+        if self.tab == "transcript" and inside:
+            self.tab = "summary"
+        elif not inside:
+            self.tab = "transcript"
+
+    def _show_facts(self, note: library.Note):
+        put(self.title, text=note.title)
+        facts = {"date": day(note.start.date()), "time": f"{note.start:%H:%M}", "duration": note.duration,
+                 "app": library.prop(note.text, "app"), "people": library.prop(note.text, "people")}
+        shown = [k for k, value in facts.items() if value]
+        for key in shown:
+            put(self.facts[key], text=f" {facts[key]}")
+        if shown != self._facts_shown:
+            self._facts_shown = shown
+            for label in self.facts.values():
+                label.pack_forget()
+            for key in shown:
+                self.facts[key].pack(side="left", padx=(0, px(14)), **({"fill": "x", "expand": True} if key == "people" else {}))
+
+    def _heading(self, text: str, key: str):
+        if image := icon(key, C.ACCENT, 16) if key else "":
+            self.view.image_create("end", image=image, padx=px(2))
+            self.view.insert("end", "  ", "h2")
+        self.view.insert("end", text + "\n", "h2")
+        self.view.tag_add("h2", "end-2l linestart")
+
     def _render(self, note: library.Note):
-        v = self.view
+        """Solo la pestaña a la vista; así una transcripción larga no retrasa abrir la nota."""
+        v, tab = self.view, self.tab
         self._boxes: dict[int, ttk.Checkbutton] = {}
+        if tab == "transcript":
+            for s in self._segments:
+                v.insert("end", f"{notes.fmt_ts(s['start'])}  ", "meta", f"{s['who']}: ", "b", s["text"] + "\n", "")
+        else:
+            self._render_body(note, tab)
+        if v.index("end-1c") == "1.0":
+            v.insert("end", NOTHING[tab], "muted")
+
+    def _render_body(self, note: library.Note, tab: str):
         lines = library.lines(library.body(note.text))
         raw = note.text.split("\n")
         md = note.path.suffix == ".md"
-        info = []  # Fecha, duración… en una sola línea bajo el título
-        in_props = True
+        known = {f"{'- **' if md else ''}{h[k]}:" for h in notes.HEADINGS.values() for k in ("date", "duration", "app", "people")}
+        section = None  # None = todavía en la cabecera, que ya se ve encima de las pestañas
         for i, ln in enumerate(lines):
             following = lines[i + 1] if i + 1 < len(lines) else ""
-            if not md and re.fullmatch(r"=+|-+", ln):
+            if i == 0 or not ln.strip() or (not md and re.fullmatch(r"=+|-+", ln)):
                 continue
-            if i == 0:
-                v.insert("end", ln.lstrip("# ") + "\n", "h1")
-            elif ln.startswith("### "):
-                v.insert("end", ln[4:] + "\n", "h3")
-            elif ln.startswith("## "):
-                in_props = False
-                v.insert("end", ln[3:] + "\n", "h2")
-            elif not md and following and set(following) == {"-"}:
-                v.insert("end", ln.capitalize() + "\n", "h2")
+            if section is None and any(ln.startswith(k) for k in known):
+                continue
+            title = ln[3:] if ln.startswith("## ") else ln.capitalize() if not md and following and set(following) == {"-"} else ""
+            if title:
+                section = section_of(title)
+                if tab == "summary":
+                    self._heading(title, section)
             elif m := re.match(r"(?:- )?\[( |x|X)\] (.*)", ln):
-                self._task(i, raw[i].rstrip("\r"), m[1] != " ", m[2])
-            elif in_props and re.match(r"- \*\*[^*]+:\*\* ", ln):
-                info.append(ln.split(":** ", 1)[1])
-                if not re.match(r"- \*\*[^*]+:\*\* ", following):
-                    v.insert("end", "  ·  ".join(info) + "\n", "meta")
+                if tab == "summary" or tab == "actions":
+                    self._task(i, raw[i].rstrip("\r"), m[1] != " ", m[2])
+            elif tab != "summary" and (tab != "decisions" or section != "decisions"):
+                continue
+            elif ln.startswith("### "):
+                self.view.insert("end", ln[4:] + "\n", "h3")
             elif ln.startswith("- "):
                 self._inline("•  " + ln[2:], "li")
-            elif ln.strip():
+            else:
                 self._inline(ln)
-        if self._segments:
-            v.insert("end", "Transcripción\n", "h2")
-            for s in self._segments:
-                v.insert("end", f"{notes.fmt_ts(s['start'])}  ", "meta")
-                v.insert("end", f"{s['who']}: ", "b")
-                v.insert("end", s["text"] + "\n")
 
-    def _inline(self, text: str, *tags):
+    def _inline(self, text: str, *tags, end: str = "\n"):
         """Inserta una línea respetando las **negritas**."""
         pos = 0
         for m in _BOLD.finditer(text):
             self.view.insert("end", text[pos:m.start()], tags)
             self.view.insert("end", m[1], (*tags, "b"))
             pos = m.end()
-        self.view.insert("end", text[pos:] + "\n", tags)
+        self.view.insert("end", text[pos:] + end, tags)
 
     def _task(self, index: int, raw: str, done: bool, text: str):
         v, tag = self.view, f"task-{index}"
@@ -363,7 +504,14 @@ class MainWindow:
         start = v.index("end-1c")
         v.window_create("end", window=box, padx=px(2))
         v.tag_add("li", start)
-        self._inline(text, "li", tag, *(["done"] if done else []))
+        tags = ("li", tag, *(["done"] if done else []))
+        m = _TASK_TEXT.fullmatch(text)
+        if m["owner"]:
+            v.insert("end", m["owner"], (*tags, "b"), "  ·  ", (*tags, "muted"))
+        self._inline(m["task"], *tags, end="")
+        if m["due"]:
+            v.insert("end", f"  ·  {m['due']}", (*tags, "muted"))
+        v.insert("end", "\n", tags)
         v.tag_bind(tag, "<Button-1>", lambda e: self._toggle(index, raw))
         v.tag_bind(tag, "<Enter>", lambda e: v.configure(cursor="hand2"))
         v.tag_bind(tag, "<Leave>", lambda e: v.configure(cursor="arrow"))
@@ -438,7 +586,12 @@ class MainWindow:
 
     def _refresh_strip(self):
         text, kind = self.app.status()
-        self.hint.configure(text=text if not kind else "")
+        put(self.hint, text="" if kind else text or "Detección automática desactivada")
+        notice = bool(kind or self.app.notice)  # un aviso ocupa el sitio del indicador
+        color = C.HEAD if notice else C.GREEN if self.app.auto else C.DISABLED
+        if color != self._dot_color:
+            self._dot_color = color
+            self.dot.itemconfigure("dot", fill=color)
         if not kind:
             self.strip.pack_forget()
             return
@@ -469,6 +622,8 @@ class MainWindow:
 
     def _clear_search(self):
         self.query.set("")
+        self._set_filter("all")
+        self._fill()
         self.search.focus_set()
 
     # --------------------------------------------------------- acciones
@@ -504,7 +659,10 @@ class MainWindow:
             menu.add_command(label=f"Como «{t['name']}»", command=lambda k=key: self.app.redo(path, k))
         menu.add_separator()
         menu.add_command(label="Editar los tipos…", command=self.edit_types)
-        b = self.btn_redo
+        self._popup(menu, self.btn_redo)
+
+    @staticmethod
+    def _popup(menu: tk.Menu, b: tk.Button):
         try:
             menu.tk_popup(b.winfo_rootx(), b.winfo_rooty() + b.winfo_height())
         finally:

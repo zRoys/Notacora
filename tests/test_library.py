@@ -150,3 +150,15 @@ def test_edit_keeps_line_endings_and_bom(tmp_path):
     n = library.read(p)
     assert library.replace(p, library.edited(n.text, "# T\ndos"), n.text)
     assert p.read_bytes() == b"\xef\xbb\xbf# T\r\ndos\r\n"
+
+
+def test_scan_rereads_only_what_changed(tmp_path, monkeypatch):
+    a = notes.save("# Uno\n", "Uno", META, tmp_path)
+    notes.save("# Dos\n", "Dos", META, tmp_path)
+    library.scan(tmp_path)
+    seen, read = [], library.read
+    monkeypatch.setattr(library, "read", lambda p: (seen.append(p), read(p))[1])
+    a.write_text("# Cambiada\n", encoding="utf-8")
+    assert {n.title for n in library.scan(tmp_path)} == {"Cambiada", "Dos"} and seen == [a]
+    a.unlink()
+    assert [n.title for n in library.scan(tmp_path)] == ["Dos"]

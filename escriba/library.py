@@ -11,16 +11,19 @@ import os
 import re
 import unicodedata
 from dataclasses import dataclass
+from functools import cached_property
 from pathlib import Path
 
 from .config import get_logger
 from .notes import HEADINGS, META_RE, meta_comment
 
 log = get_logger("library")
+_cache: dict[Path, tuple[tuple[int, int], Note]] = {}  # lo leído en el último `scan`, con su fecha y tamaño
 _warned: set[Path] = set()  # la carpeta se relee a menudo: un aviso por archivo basta
 
 _NAME = re.compile(r"^(\d{4}-\d\d-\d\d) (\d{4}) - (.+)$")
 _LINE = re.compile(r"^(?:\*\*)?\[(\d+(?::\d\d){1,2})\] (.+?):(?:\*\*)? (.*)$")
+_ACCENTS = re.compile("[\u0300-\u036f]+")
 _TASK = re.compile(r"^(- )?\[( |x|X)\] ")
 
 
@@ -31,18 +34,18 @@ class Note:
     start: dt.datetime
     text: str
 
-    @property
+    @cached_property
     def open_tasks(self) -> int:
         return sum(1 for ln in lines(body(self.text)) if (m := _TASK.match(ln)) and m[2] == " ")
 
-    @property
+    @cached_property
     def duration(self) -> str:
         return prop(self.text, "duration")
 
 
 def fold(text: str) -> str:
     """Minúsculas y sin acentos, para que "reunion" encuentre "Reunión"."""
-    return "".join(c for c in unicodedata.normalize("NFD", text.lower()) if not unicodedata.combining(c))
+    return _ACCENTS.sub("", unicodedata.normalize("NFD", text.lower()))
 
 
 def _warn_once(path: Path, reason: object) -> None:
@@ -72,9 +75,25 @@ def read(path: Path) -> Note | None:
 
 
 def scan(folder: Path) -> list[Note]:
-    """Todas las notas, la más reciente primero."""
-    files = [p for p in folder.glob("*") if p.suffix in (".md", ".txt")] if folder.is_dir() else []
-    return sorted((n for p in files if (n := read(p))), key=lambda n: (n.start, n.path.name), reverse=True)
+    """Todas las notas, la más reciente primero. Solo vuelve a leer las que cambiaron."""
+    found: dict[Path, tuple[tuple[int, int], Note]] = {}
+    for p in folder.glob("*") if folder.is_dir() else ():
+        if p.suffix not in (".md", ".txt"):
+            continue
+        try:
+            st = p.stat()
+        except OSError as e:
+            _warn_once(p, e)
+            continue
+        stamp = (st.st_mtime_ns, st.st_size)
+        old = _cache.get(p)
+        if old and old[0] == stamp:
+            found[p] = old
+        elif n := read(p):
+            found[p] = (stamp, n)
+    _cache.clear()
+    _cache.update(found)
+    return sorted((n for _, n in found.values()), key=lambda n: (n.start, n.path.name), reverse=True)
 
 
 def search(items: list[Note], query: str) -> list[Note]:

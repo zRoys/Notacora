@@ -19,7 +19,7 @@ _LIGHT = {"dark": False, "BG": "#ffffff", "FIELD": "#ffffff", "HIT": "#ffe58a", 
           "GRAY": "#6f7a74"}
 _DARK = {"dark": True, "HIT": "#6b5514", "RED": "#ff6163", "RED_DIM": "#8f2b2c", "RED_BTN": "#d9363e",
          "RED_HOVER": "#b92b33", "AMBER": "#f5a623", "GREEN": "#34c759", "BLUE": "#6ea8fe", "GRAY": "#7a7a7a"}
-DEFAULT = "verde"
+DEFAULT = "oscuro"
 PALETTES = {
     "verde": {**_LIGHT, "name": "Verde claro", "HEAD": "#d3f0dc", "PANEL": "#eefaf1", "SOFT": "#dcf2e2",
               "LINE": "#b9dfc5", "CONTROL": "#5f8a6d", "SELECTED": "#bfe8cb", "FG": "#14281b", "MUTED": "#47604f",
@@ -37,10 +37,10 @@ PALETTES = {
                "FIELD": "#25392d", "SOFT": "#25392d", "LINE": "#35503f", "CONTROL": "#7d9a88", "SELECTED": "#24563a",
                "FG": "#eef7f1", "MUTED": "#a5bbae", "DISABLED": "#87a092", "ACCENT": "#4ade80", "ACTION": "#15803d",
                "ACTION_HOVER": "#116632"},
-    "oscuro": {**_DARK, "name": "Oscuro", "BG": "#1e1f22", "HEAD": "#1e1f22", "PANEL": "#26282c",
-               "FIELD": "#313338", "SOFT": "#313338", "LINE": "#3f4248", "CONTROL": "#81868f", "SELECTED": "#1f4a47",
-               "FG": "#f2f2f2", "MUTED": "#a3a9b1", "DISABLED": "#8c9199", "ACCENT": "#2dd4bf", "ACTION": "#0f766e",
-               "ACTION_HOVER": "#115e59"},
+    "oscuro": {**_DARK, "name": "Oscuro", "BG": "#101216", "HEAD": "#101216", "PANEL": "#17191e",
+               "FIELD": "#1e2127", "SOFT": "#1e2127", "LINE": "#2a2d33", "CONTROL": "#727883", "SELECTED": "#24382f",
+               "FG": "#f2f3f5", "MUTED": "#a0a6b0", "DISABLED": "#7f8590", "ACCENT": "#78e5aa", "ACTION": "#1b7a4b",
+               "ACTION_HOVER": "#16643d", "GREEN": "#78e5aa", "RED": "#f04444", "RED_BTN": "#f04444", "RED_HOVER": "#cf3030"},
 }
 C = SimpleNamespace(**PALETTES[DEFAULT])  # la paleta en uso; se lee al dibujar, nunca se copia
 
@@ -58,7 +58,34 @@ SYMBOLS = ("Segoe MDL2 Assets", 11) if IS_WIN else ("DejaVu Sans", 12)
 ICONS = ({"note": "\ue70f", "pause": "\ue769", "resume": "\ue768", "stop": "\ue71a", "more": "\ue712"} if IS_WIN else
          {"note": "✎", "pause": "⏸", "resume": "▶", "stop": "⏹", "more": "⋯"})
 
+# Los de la ventana, de la misma fuente. Sin ella (Linux) los botones llevan solo su texto.
+GLYPHS = {"settings": "\ue713", "types": "\ue9e9", "copy": "\ue8c8", "edit": "\ue70f", "file": "\ue8e5", "redo": "\ue72c",
+          "search": "\ue721", "filter": "\ue71c", "folder": "\ued25", "date": "\ue787", "time": "\ue823", "duration": "\ue916",
+          "app": "\ue7f4", "people": "\ue716", "summary": "\ue8fd", "actions": "\ue73a", "decisions": "\ue8fb",
+          "questions": "\ue897", "mine": "\ue70f", "transcript": "\ue8bd"}
+_icons: dict[tuple, tk.PhotoImage] = {}
+
 _scale = 1.0
+
+
+def icon(name: str, color: str, size: int = 14) -> tk.PhotoImage | str:
+    """Icono como imagen, para ponerlo junto a un texto. "" si no se puede dibujar."""
+    key = (name, color, size)
+    if key not in _icons and IS_WIN:
+        import io
+
+        try:
+            from PIL import Image, ImageDraw, ImageFont  # ya se usa para el icono junto al reloj
+
+            side = px(size)
+            image = Image.new("RGBA", (side, side), color + "00")
+            ImageDraw.Draw(image).text((side / 2, side / 2), GLYPHS[name], color, ImageFont.truetype("segmdl2.ttf", side), "mm")
+            data = io.BytesIO()
+            image.save(data, "PNG")
+            _icons[key] = tk.PhotoImage(data=data.getvalue())
+        except (ImportError, OSError):
+            _icons[key] = ""
+    return _icons.get(key, "")
 
 
 def enable_hidpi() -> None:
@@ -85,6 +112,7 @@ def reduced_motion() -> bool:
 
 def init(root: tk.Tk) -> None:
     global _scale
+    _icons.clear()
     _scale = max(1.0, root.winfo_fpixels("1i") / 96)
     if IS_WIN and ICON.exists():
         import ctypes
@@ -115,8 +143,12 @@ def init(root: tk.Tk) -> None:
     st.map("TCheckbutton", background=[("active", C.BG), ("focus", C.SOFT)], indicatorbackground=[("selected", C.ACTION)],
            indicatorforeground=[("selected", "white")])
     st.map("TCheckbutton", foreground=[("disabled", C.DISABLED)])
-    st.configure("TScrollbar", background=C.LINE, bordercolor=C.LINE, arrowcolor=C.MUTED, gripcount=0, arrowsize=px(12))
-    st.map("TScrollbar", background=[("disabled", C.BG), ("active", C.GRAY)])
+    st.layout("Vertical.TScrollbar", [("Vertical.Scrollbar.trough", {"sticky": "ns", "children": [
+        ("Vertical.Scrollbar.thumb", {"expand": "1", "sticky": "nswe"})]})])  # fina y sin flechas
+    st.configure("TScrollbar", background=C.CONTROL, bordercolor=C.BG, lightcolor=C.CONTROL, darkcolor=C.CONTROL, gripcount=0,
+                 arrowsize=px(8))
+    st.map("TScrollbar", background=[("active", C.MUTED)])
+    st.configure("Search.TEntry", padding=(px(30), px(7), px(8), px(7)))
     for opt, val in (("background", C.FIELD), ("foreground", C.FG), ("selectBackground", C.SELECTED),
                      ("selectForeground", C.FG)):
         root.option_add(f"*TCombobox*Listbox.{opt}", val)
@@ -151,13 +183,21 @@ def _focus_ring(b: tk.Button) -> None:
     b.bind("<FocusOut>", lambda e: [f.place_forget() for f in sides], add="+")
 
 
-def button(parent, text: str, command, kind: str = "", **kw) -> tk.Button:
-    """`kind`: "record" (rojo: grabar o borrar), "primary" (acción principal) o "" (secundario)."""
+def button(parent, text: str, command, kind: str = "", glyph: str = "", **kw) -> tk.Button:
+    """`kind`: "record" (rojo: grabar o borrar), "primary" (acción principal), "" (secundario), "small" (secundario
+    y discreto) o "flat" (sin fondo). `glyph`: nombre de un icono de GLYPHS."""
     plain = C.SOFT if parent["bg"] == C.BG else C.FIELD  # que destaque sobre cualquier fondo
-    bg, hover = {"record": (C.RED_BTN, C.RED_HOVER), "primary": (C.ACTION, C.ACTION_HOVER)}.get(kind, (plain, C.LINE))
-    b = tk.Button(parent, text=text, command=command, bg=bg, fg="white" if kind else C.FG, relief="flat", bd=0,
-                  activebackground=hover, activeforeground="white" if kind else C.FG, disabledforeground=C.DISABLED,
-                  font=BOLD if kind else FONT, padx=px(12), pady=px(8), highlightthickness=0, cursor="hand2", **kw)
+    bg, hover = {"record": (C.RED_BTN, C.RED_HOVER), "primary": (C.ACTION, C.ACTION_HOVER),
+                 "flat": (parent["bg"], C.LINE)}.get(kind, (plain, C.LINE))
+    strong = kind in ("record", "primary")
+    if glyph and (image := icon(glyph, C.FG)):
+        kw = {"image": image, "compound": "left", "text": text, **({} if text else {"width": px(34)}), **kw}
+    else:
+        kw["text"] = text
+    b = tk.Button(parent, command=command, bg=bg, fg="white" if strong else C.FG, relief="flat", bd=0,
+                  activebackground=hover, activeforeground="white" if strong else C.FG, disabledforeground=C.DISABLED,
+                  font=BOLD if strong else SMALL if kind == "small" else FONT, padx=px(9 if kind == "small" else 12),
+                  pady=px(4 if kind == "small" else 7), highlightthickness=0, cursor="hand2", **kw)
     _focus_ring(b)
     b.bind("<Return>", lambda e: b.invoke())  # Tk solo activa los botones con Espacio
     b.bind("<Enter>", lambda e: b["state"] == "normal" and b.configure(bg=hover), add="+")
