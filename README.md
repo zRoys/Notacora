@@ -17,6 +17,14 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/zRoys/NotesMeeting/releases/latest/download/NotacoraSetup.exe"><img src="https://img.shields.io/badge/Descargar%20para%20Windows-NotacoraSetup.exe-1b7a4b?style=for-the-badge" alt="Descargar el instalador para Windows"></a>
+</p>
+
+<p align="center">
+  <img src="assets/ventana.png" alt="Ventana de Notacora: reuniones por fecha y una nota con resumen, tareas y decisiones" width="860">
+</p>
+
+<p align="center">
   <img src="assets/pill.svg" alt="Píldora flotante: botón Grabar, grabando, transcribiendo y nota lista" width="932">
 </p>
 
@@ -41,31 +49,40 @@
 | 🧠 **Notas que sirven** | Título automático, resumen por temas, **decisiones**, **pendientes con responsable y fecha**, preguntas abiertas y participantes. |
 | 💻 **Hecho para equipos modestos** | El instalador analiza tu hardware y **elige los modelos según tus especificaciones**. Funciona sin GPU (p. ej. un i5 con 8-16 GB). |
 | 🪶 **No estorba** | Esperando ocupa ~50 MB de RAM. Los modelos solo se cargan al procesar y se liberan al terminar. |
-| 🗂️ **Todo a mano** | Ventana con tus notas: búsqueda en resúmenes y transcripciones, pendientes que se marcan con un clic y botón para rehacer el resumen. |
+| 🗂️ **Todo a mano** | Tus reuniones por fecha, con búsqueda y filtros. Cada nota tiene pestañas de resumen, tareas, decisiones y transcripción, y los pendientes se marcan con un clic. |
+| 📝 **Se puede corregir** | Edita la nota y la transcripción desde la propia ventana y rehaz el resumen con el texto corregido. |
 | ✍️ **Tus apuntes mandan** | Escribe lo importante durante la reunión (**✎**) y el resumen lo tendrá en cuenta. Tu texto se guarda tal cual. |
 | 👥 **Sabe quién habló** | Graba tu micrófono ("Yo") y el audio del sistema ("Otros") por separado, y elimina el eco si no usas audífonos. |
 
 ## 🚀 Instalación
 
-Un solo comando. El instalador se encarga de Python, las dependencias, Ollama y los modelos.
+### Windows: con el instalador (recomendado)
 
-**Windows** (PowerShell)
+1. Descarga **[NotacoraSetup.exe](https://github.com/zRoys/NotesMeeting/releases/latest/download/NotacoraSetup.exe)** (unos 80 MB).
+2. Ábrelo. Todavía no está firmado, así que Windows mostrará un aviso azul: pulsa **Más información → Ejecutar de todas formas**.
+3. Al terminar, deja marcada la opción de descargar los modelos (3-8 GB, puede tardar).
+
+No necesita Python ni permisos de administrador. Para actualizar, abre el instalador nuevo encima: conserva tus notas, ajustes y modelos. Las versiones anteriores y la suma SHA-256 están en [Releases](https://github.com/zRoys/NotesMeeting/releases).
+
+### Windows: desde el código (PowerShell)
+
 ```powershell
 git clone https://github.com/zRoys/NotesMeeting.git
 cd NotesMeeting
 powershell -ExecutionPolicy Bypass -File .\install.ps1
 ```
 
-También hay un instalador normal, `EscribaSetup.exe`, que no necesita Python ni permisos de administrador. Al terminar descarga los modelos (3-8 GB). Se crea con `installer/build.ps1` (requiere Inno Setup 6) o en la pestaña **Actions** → *instalador* de GitHub. Aún no está firmado: Windows mostrará un aviso azul; pulsa **Más información → Ejecutar de todas formas**.
+### Linux
 
-**Linux**
 ```bash
 git clone https://github.com/zRoys/NotesMeeting.git
 cd NotesMeeting
 ./install.sh
 ```
 
-> Requisitos: Python 3.10-3.13 (en Windows el instalador ofrece instalarlo) y 3-8 GB libres para los modelos.
+Desde el código, un solo comando se encarga de las dependencias, Ollama y los modelos.
+
+> Requisitos: Windows 10/11 de 64 bits o Linux, y 3-8 GB libres para los modelos. Desde el código, también Python 3.10-3.13 (`install.ps1` ofrece instalarlo).
 > macOS aún no está soportado.
 
 <details>
@@ -188,9 +205,9 @@ Se revisó el avance de la migración a AWS y se eligió Athena con límites de 
 
 - **Modo automático** (por defecto): no tienes que hacer nada; entra a la reunión y aparece la píldora.
 - **Modo manual**: Notacora no vigila el micrófono. Pulsa **● Grabar** en la ventana o en el menú del icono, y **⏹** para terminar.
-- **Icono junto al reloj** (Windows): un clic abre la ventana; con el botón derecho puedes grabar, cambiar de modo o salir. Se pone rojo al grabar. Si no lo ves, está tras la flecha **^**: arrástralo a la barra para dejarlo fijo. En Linux, el modo manual muestra en su lugar un botón flotante.
+- **Icono junto al reloj** (Windows): un clic abre la ventana; con el botón derecho puedes grabar, cambiar de modo o salir. Se pone rojo al grabar y ámbar al crear la nota. Si no lo ves, está tras la flecha **^**: arrástralo a la barra para dejarlo fijo. En Linux, el modo manual muestra en su lugar un botón flotante.
 - **Abrir Notacora**: acceso directo **Notacora** en el menú Inicio (o de aplicaciones). Muestra tus notas; si ya estaba abierta, trae su ventana al frente.
-- **✎ Mis apuntes**: escribe durante la reunión; se guarda solo. **Tipo de reunión**: General, Seguimiento, Uno a uno, Cliente, Entrevista o Clase; cambia en qué se fija el resumen.
+- **✎ Mis apuntes**: escribe durante la reunión; se guarda solo. **Tipo de reunión** (General, Seguimiento, Cliente, Entrevista…): cambia en qué se fija el resumen.
 - **Editar** (Ctrl+E): corrige o añade texto en la nota y en la transcripción, y guarda con Ctrl+S. Si después rehaces el resumen, usa la transcripción corregida.
 - **Rehacer resumen…**: vuelve a resumir una nota guardada con otro tipo de reunión. Crea una nota nueva; la original no se toca.
 - **⋯** en la píldora (o clic derecho): ver las notas, tipo de reunión, descartar la grabación, *detección automática*, ajustes o salir. La píldora solo aparece al grabar, procesar o avisar de algo.
@@ -201,7 +218,7 @@ Se revisó el avance de la migración a AWS y se eligió Athena con límites de 
 - **Con teclado**: flechas para recorrer las notas, Ctrl+F para buscar, Tab y Espacio para marcar pendientes.
 - Las notas quedan en `Documentos/Reuniones`. Si Documentos se sincroniza con la nube (p. ej. OneDrive), se usa `Reuniones` en tu carpeta de usuario para que no salgan de tu equipo.
 - Si falla una pista de audio, la píldora avisa: **⚠ Sin tu voz** (micrófono) o **⚠ Solo tu voz** (audio del sistema). **⚠ Mic mudo** significa que el micrófono no ha dado señal en 15 s.
-- Si Notacora se cierra de golpe o falla el procesamiento, la reunión se recupera al volver a abrirlo (hasta 3 intentos).
+- Si Notacora se cierra de golpe o falla el procesamiento, la reunión se recupera al volver a abrirla (hasta 3 intentos).
 
 ```
 python -m escriba modo        # ver el modo actual · `modo manual` / `modo auto` para cambiarlo
@@ -259,6 +276,10 @@ pip install pytest && python -m pytest tests          # pruebas (corren en CI en
 python scripts/bench_llm.py --cpu gemma3:4b qwen3.5:2b # comparar modelos con las reuniones de prueba
 python scripts/score_notes.py bench_out               # puntuar los resultados
 ```
+
+El instalador de Windows se crea con `installer/build.ps1` (requiere Inno Setup 6). Para publicar una versión, cambia `__version__` en `escriba/__init__.py` y sube la etiqueta `vX.Y.Z`: GitHub lo compila, lo prueba y lo publica en Releases.
+
+Por dentro, el paquete y la carpeta de datos se siguen llamando `escriba`, el primer nombre de la app.
 
 ¿Ideas o errores? Abre un [issue](https://github.com/zRoys/NotesMeeting/issues). Los pull requests son bienvenidos.
 

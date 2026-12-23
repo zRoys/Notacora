@@ -1,4 +1,4 @@
-﻿# Crea EscribaSetup.exe: la app con su propio Python y sus dependencias, sin tocar el Python del equipo.
+﻿# Crea NotacoraSetup.exe: la app con su propio Python y sus dependencias, sin tocar el Python del equipo.
 # Necesita Inno Setup 6 (https://jrsoftware.org/isinfo.php). Uso:  .\installer\build.ps1
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
@@ -35,4 +35,4 @@ $Iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:LOCALAPPDATA\P
 if (-not $Iscc) { throw "No se encontró Inno Setup 6." }
 & $Iscc /Q "/DVersion=$Version" (Join-Path $PSScriptRoot "escriba.iss")
 Check "crear el instalador"
-Get-Item (Join-Path $Build "EscribaSetup.exe") | Select-Object FullName, Length
+Get-Item (Join-Path $Build "NotacoraSetup.exe") | Select-Object FullName, Length

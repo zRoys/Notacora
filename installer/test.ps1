@@ -1,7 +1,7 @@
 ﻿# Prueba el instalador de verdad en un equipo de usar y tirar (CI): instala, abre, actualiza y desinstala.
 $ErrorActionPreference = "Stop"
 $Root = Split-Path $PSScriptRoot
-$Setup = Join-Path $Root "build\EscribaSetup.exe"
+$Setup = Join-Path $Root "build\NotacoraSetup.exe"
 $App = "$env:LOCALAPPDATA\Programs\Escriba"
 $Py = "$App\python\python.exe"
 
