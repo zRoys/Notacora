@@ -55,13 +55,13 @@ def test_custom_templates(tmp_path, monkeypatch):
     (tmp_path / "retro.json").write_text('{"name": "Retro", "focus": "Focus on improvements."}', encoding="utf-8")
     (tmp_path / "rota.json").write_text("{", encoding="utf-8")
     assert templates.load_all()["retro"]["name"] == "Retro" and "rota" not in templates.load_all()
-    assert templates.focus("retro") == "Focus on improvements."
-    assert templates.focus("borrada") == templates.focus(None) == ""
+    assert templates.get("retro")["focus"] == "Focus on improvements."
+    assert templates.get("borrada")["focus"] == templates.get(None)["focus"] == ""
 
 
 def test_focus_and_user_notes_reach_the_model_within_budget():
     c = FakeClient()
-    llm.make_notes(c, LINES * 6, "es", "", "d", 1400, 4096, focus="FOCO", user_notes="n" * 9000)
+    llm.make_notes(c, LINES * 6, "es", "", "d", 1400, 4096, template={"focus": "FOCO"}, user_notes="n" * 9000)
     last = c.calls[-1]
     assert last["system"].endswith("13. FOCO") and "n" * llm.MAX_USER_NOTES in last["user"]
     budget = int((4096 - llm.RESERVED_TOKENS) * llm.CHARS_PER_TOKEN)

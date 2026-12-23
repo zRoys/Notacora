@@ -312,6 +312,8 @@ class App:
     def quit(self):
         if self.can_quit():
             log.info("Escriba cerrado desde el menú")
+            if self.settings and self.settings.models:
+                self.settings.models.close()  # corta una descarga y apaga Ollama
             self.root.quit()
 
     # ------------------------------------------------------------ sesión
@@ -543,6 +545,7 @@ class App:
             short = title if len(title) <= 24 else title[:23] + "…"
             self._flash("done", f"{'⚠' if result.get('no_summary') else '✓'} {short}",
                         click=lambda: self._open_note(path), ms=12000)
+            self.notice = result.get("warning", "")
         elif failed:  # se queda a la vista hasta que el usuario decida
             self.pill.show("error", "Falló. Clic: reintentar", self.retry)
         else:

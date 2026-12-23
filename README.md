@@ -36,7 +36,8 @@
 | | |
 |---|---|
 | 🎙️ **Arranca solo… o cuando tú digas** | **Automático:** detecta cuándo Teams, Zoom, Webex, Slack o Discord abren el micrófono y graba a los ~3 s. **Manual:** no vigila nada y graba solo cuando pulsas **● Grabar**. |
-| 🔒 **100 % local** | El audio y el texto nunca salen de tu equipo. Whisper transcribe y Ollama redacta, ambos en tu PC. |
+| 🔒 **100 % local** | El audio y el texto no salen de tu equipo: Whisper transcribe y Ollama redacta, ambos en tu PC. |
+| 🔀 **Tú eliges el modelo** | El recomendado, cualquier otro de Ollama o, si quieres, uno por internet con tu clave: OpenRouter, OpenAI, Claude, Gemini, Groq, Mistral, DeepSeek u otro compatible. |
 | 🧠 **Notas que sirven** | Título automático, resumen por temas, **decisiones**, **pendientes con responsable y fecha**, preguntas abiertas y participantes. |
 | 💻 **Hecho para equipos modestos** | El instalador analiza tu hardware y **elige los modelos según tus especificaciones**. Funciona sin GPU (p. ej. un i5 con 8-16 GB). |
 | 🪶 **No estorba** | Esperando ocupa ~50 MB de RAM. Los modelos solo se cargan al procesar y se liberan al terminar. |
@@ -222,18 +223,31 @@ Lo habitual (nombre, carpeta, idioma, detección, arranque) se cambia en **Ajust
 | `start_after_seconds`, `stop_after_seconds` | cuánto esperar para empezar y para terminar |
 | `whisper.model`, `whisper.language` | modelo de Whisper; `null` = detectar el idioma, `"es"` = fijar español |
 | `llm.model`, `llm.fallback_model`, `llm.num_ctx` | modelo de Ollama, respaldo si falta RAM, tamaño de contexto |
-| `template` | tipo de reunión por defecto (`general`, `seguimiento`, `uno-a-uno`, `cliente`, `entrevista`, `clase` o uno tuyo) |
+| `cloud` | modelo por internet para los resúmenes; se elige en Ajustes. La clave no está aquí, sino en `keys.json` |
+| `template` | tipo de reunión por defecto; ver más abajo |
 | `keep_audio` | conservar el audio de cada reunión |
 
-**Tipos de reunión propios:** crea `templates/retro.json` en esa misma carpeta de datos y aparecerá en el menú:
+## 📋 Tipos de reunión
+
+Elige el tipo antes, durante o después de la reunión (**Rehacer resumen…** crea otra nota sin tocar la original). Vienen incluidos: general, seguimiento, planificación de tareas, inicio de proyecto, uno a uno, recursos humanos, entrevista, cliente, lluvia de ideas, retrospectiva, soporte, dirección y clase.
+
+Con **Editar…** cambias cualquiera o creas los tuyos:
+
+- **Con apartados:** decides los títulos, la extensión, si quieres decisiones, pendientes y preguntas, y qué instrucciones recibe el modelo.
+- **Formato libre:** escribes el prompt completo y la nota sale como tú digas.
+
+Se guardan en la carpeta `templates` de los datos de Escriba, un JSON por tipo, así que puedes copiarlos a otro equipo:
 
 ```json
-{"name": "Retrospectiva", "focus": "This is a retrospective. Focus on what went well, what went wrong and the agreed improvements."}
+{"name": "Reunión de obra", "sections": ["Avance", "Material", "Seguridad"], "focus": "Anota siempre las cantidades."}
 ```
 
 ## 🔐 Privacidad y aviso legal
 
-Todo se procesa en tu equipo y nada se envía a internet (si eliges una carpeta de notas sincronizada, como OneDrive, ese servicio sí las subirá). Solo se descargan los modelos durante la instalación.
+Por defecto todo se procesa en tu equipo y nada se envía a internet (si eliges una carpeta de notas sincronizada, como OneDrive, ese servicio sí las subirá). Solo se descargan los modelos.
+
+**Si eliges un modelo por internet** (Ajustes → Modelo de resumen → Cambiar…), la transcripción, tus apuntes y tu nombre se envían a ese servicio, con sus condiciones y sus precios. El audio nunca sale de tu equipo. Si el servicio falla, el resumen se hace con el modelo local y Escriba te avisa. La clave se guarda aparte de la configuración: cifrada para tu usuario en Windows y, en Linux, en un archivo que solo tú puedes leer.
+
 **Grabar una reunión puede requerir el consentimiento de los participantes** según tu país y tu empresa: avisa antes de grabar.
 
 ## 🛠️ Desarrollo

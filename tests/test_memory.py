@@ -53,6 +53,13 @@ def test_uses_the_model_that_fits(monkeypatch, free, expected):
     assert worker.models_that_fit(["qwen3.5:2b", "qwen3.5:0.8b"]) == expected
 
 
+def test_backup_must_be_lighter_than_the_chosen_model(monkeypatch):
+    monkeypatch.setattr(worker, "free_gb", lambda: 9)
+    assert worker.models_that_fit(["qwen3.5:0.8b", "qwen3.5:0.8b"]) == ["qwen3.5:0.8b"]
+    assert worker.models_that_fit(["mini", "qwen3.5:0.8b"], {"mini": 1.0}) == ["mini"]
+    assert worker.models_that_fit(["grande", "qwen3.5:0.8b"]) == ["grande", "qwen3.5:0.8b"]
+
+
 def test_waits_for_memory_and_then_goes_on(monkeypatch):
     free = iter([0.5, 0.5, 3.0])
     sent = []

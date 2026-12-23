@@ -137,6 +137,11 @@ DEFAULTS: dict = {
         "num_ctx": 8192,
         "options": {},
     },
+    "cloud": {  # opcional: escribir el resumen con un servicio por internet (ver cloud.py). La clave va aparte
+        "provider": "",  # vacío = en este equipo, con lo que diga "llm"
+        "model": "",
+        "url": "",
+    },
     "profile": {},
 }
 

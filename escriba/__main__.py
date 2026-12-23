@@ -247,7 +247,10 @@ def cmd_setup(args) -> int:
         _download_whisper(cfg["whisper"])
         if cfg["llm"]["mode"] != "none":
             _pull_models(cfg["llm"], [prof.llm_model] + ([prof.fallback_model] if prof.fallback_model else []))
-    cfg["llm"].update({"model": prof.llm_model, "fallback_model": prof.fallback_model, "num_ctx": prof.num_ctx})
+    recommended = {"model": prof.llm_model, "fallback_model": prof.fallback_model, "num_ctx": prof.num_ctx}
+    if cfg["llm"].get("custom"):  # modelo elegido en Ajustes: repetir la instalación no lo cambia
+        recommended.pop("model")
+    cfg["llm"].update(recommended)
     cfg["profile"] = {"name": prof.name, "benchmark": res, "hardware": hw.to_dict()}
     config.save(cfg)
     say(f"  Configuración guardada en {config.CONFIG_PATH}")
@@ -297,6 +300,10 @@ def cmd_test(args) -> int:
     say(f"  Reunión detectada      : {meeting_app(cfg) or 'no'}")
     say("Modelos")
     say(f"  Whisper: {cfg['whisper']['model']} ({cfg['whisper']['device']}) · LLM: {cfg['llm']['model']} ({cfg['llm']['mode']})")
+    if cfg["cloud"]["provider"]:
+        from .model_dialog import describe
+
+        say(f"  Los resúmenes se escriben por internet: {describe(cfg)} (el texto sale de este equipo)")
     if cfg["llm"]["mode"] != "none":
         from .llm import Ollama
 

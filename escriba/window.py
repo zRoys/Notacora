@@ -7,7 +7,7 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, font, messagebox, ttk
 
-from . import autostart, config, library, notes, templates, theme
+from . import autostart, config, library, model_dialog, notes, templates, theme, types_dialog
 from .config import get_logger
 from .theme import C, BOLD, FAMILY, FONT, SMALL, button, px, title_bar
 
@@ -98,9 +98,10 @@ class MainWindow:
         self.btn_rec = button(top, "●  Grabar", self._record, "record", width=11)
         self.btn_rec.pack(side="left")
         tk.Label(top, text="Tipo de reunión", bg=C.HEAD, fg=C.MUTED, font=SMALL).pack(side="left", padx=(px(16), px(6)))
-        self.type = ttk.Combobox(top, state="readonly", width=20, font=FONT)
+        self.type = ttk.Combobox(top, state="readonly", width=20, height=20, font=FONT)
         self.type.pack(side="left")
         self.type.bind("<<ComboboxSelected>>", self._type_changed)
+        button(top, "Editar…", self.edit_types).pack(side="left", padx=(px(6), 0))
         button(top, "Ajustes", app.open_settings).pack(side="right")
         self.hint = tk.Label(top, bg=C.HEAD, fg=C.MUTED, font=SMALL, anchor="w")
         self.hint.pack(side="left", padx=px(16), fill="x", expand=True)
@@ -226,7 +227,7 @@ class MainWindow:
         if list(self.type["values"]) != names:
             self.type["values"] = names
         self.type.set(self._types.get(app.template, self._types[templates.DEFAULT])["name"])
-        can_redo = bool(self.note and self._segments) and app.cfg["llm"].get("mode") != "none" and not app.redoing
+        can_redo = bool(self.note and self._segments) and (app.cfg["llm"].get("mode") != "none" or app.cfg["cloud"]["provider"]) and not app.redoing
         self.btn_redo.configure(state="normal" if can_redo else "disabled")
 
     # ----------------------------------------------------------- lista
@@ -310,6 +311,7 @@ class MainWindow:
         raw = note.text.split("\n")
         md = note.path.suffix == ".md"
         info = []  # Fecha, duración… en una sola línea bajo el título
+        in_props = True
         for i, ln in enumerate(lines):
             following = lines[i + 1] if i + 1 < len(lines) else ""
             if not md and re.fullmatch(r"=+|-+", ln):
@@ -319,12 +321,13 @@ class MainWindow:
             elif ln.startswith("### "):
                 v.insert("end", ln[4:] + "\n", "h3")
             elif ln.startswith("## "):
+                in_props = False
                 v.insert("end", ln[3:] + "\n", "h2")
             elif not md and following and set(following) == {"-"}:
                 v.insert("end", ln.capitalize() + "\n", "h2")
             elif m := re.match(r"(?:- )?\[( |x|X)\] (.*)", ln):
                 self._task(i, raw[i].rstrip("\r"), m[1] != " ", m[2])
-            elif re.match(r"- \*\*[^*]+:\*\* ", ln):
+            elif in_props and re.match(r"- \*\*[^*]+:\*\* ", ln):
                 info.append(ln.split(":** ", 1)[1])
                 if not re.match(r"- \*\*[^*]+:\*\* ", following):
                     v.insert("end", "  ·  ".join(info) + "\n", "meta")
@@ -475,6 +478,9 @@ class MainWindow:
         self.app.set_template(list(self._types)[self.type.current()])
         self.type.selection_clear()
 
+    def edit_types(self):
+        types_dialog.TypesDialog(self.app, self.win, confirm)
+
     def _open(self):
         if self.note:
             self.app.open_file(str(self.note.path))
@@ -490,6 +496,8 @@ class MainWindow:
         path = str(self.note.path)
         for key, t in templates.load_all().items():
             menu.add_command(label=f"Como «{t['name']}»", command=lambda k=key: self.app.redo(path, k))
+        menu.add_separator()
+        menu.add_command(label="Editar los tipos…", command=self.edit_types)
         b = self.btn_redo
         try:
             menu.tk_popup(b.winfo_rootx(), b.winfo_rooty() + b.winfo_height())
@@ -543,11 +551,19 @@ class Settings:
         self._label(4, "Tema", "Colores de Escriba")
         ttk.Combobox(w, textvariable=self.theme, values=list(self.themes), state="readonly", font=FONT).grid(
             row=4, column=1, sticky="ew", pady=px(6))
+        self._label(5, "Modelo de resumen", "En tu equipo o por internet")
+        self.models: model_dialog.ModelDialog | None = None
+        row = tk.Frame(w, bg=C.BG)
+        row.grid(row=5, column=1, sticky="ew", pady=px(6))
+        button(row, "Cambiar…", self._change_model).pack(side="right", padx=(px(6), 0))
+        self.model = tk.Label(row, bg=C.BG, fg=C.FG, font=FONT, anchor="w", justify="left", wraplength=px(250))
+        self.model.pack(side="left", fill="x", expand=True)
+        self._show_model()
         for i, (var, text) in enumerate((
                 (self.auto, "Grabar solo al detectar una reunión (Teams, Zoom…)"),
                 (self.browsers, "Detectar también las reuniones en el navegador (Meet)"),
                 (self.login, "Abrir Escriba al iniciar sesión"),
-                (self.audio, "Conservar el audio después de crear la nota")), 5):
+                (self.audio, "Conservar el audio después de crear la nota")), 6):
             box = ttk.Checkbutton(w, text=text, variable=var)
             box.grid(row=i, column=0, columnspan=2, sticky="w", pady=px(4), padx=(px(26) if var is self.browsers else 0, 0))
             if var is self.browsers:
@@ -555,7 +571,7 @@ class Settings:
         self.auto.trace_add("write", self._check_auto)
         self._check_auto()
         foot = tk.Frame(w, bg=C.BG)
-        foot.grid(row=9, column=0, columnspan=2, sticky="e", pady=(px(14), 0))
+        foot.grid(row=10, column=0, columnspan=2, sticky="e", pady=(px(14), 0))
         button(foot, "Cancelar", self._cancel).pack(side="left", padx=px(8))
         button(foot, "Guardar", self._save, "primary").pack(side="left")
         self._initial = self._values()
@@ -572,6 +588,13 @@ class Settings:
         f.grid(row=row, column=0, sticky="w", padx=(0, px(18)), pady=px(6))
         tk.Label(f, text=title, bg=C.BG, fg=C.FG, font=BOLD, anchor="w").pack(fill="x")
         tk.Label(f, text=hint, bg=C.BG, fg=C.MUTED, font=SMALL, anchor="w").pack(fill="x")
+
+    def _show_model(self):
+        self.model.configure(text=model_dialog.describe(self.app.cfg))
+
+    def _change_model(self):
+        """Se guarda por su cuenta, porque antes hay que probar que el modelo funciona."""
+        self.models = model_dialog.ModelDialog(self.app, self.win, self._show_model)
 
     def _values(self) -> tuple:
         return tuple(v.get() for v in (self.name, self.folder, self.lang, self.theme, self.auto, self.browsers, self.audio, self.login))

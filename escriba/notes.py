@@ -26,6 +26,31 @@ def fmt_ts(sec: float) -> str:
     return f"{h:d}:{m:02d}:{s:02d}" if h else f"{m:02d}:{s:02d}"
 
 
+def clean_markdown(text: str) -> tuple[str, str]:
+    """(título, cuerpo) de una nota que el modelo escribió a su manera, sin nada que confunda al releerla."""
+    text = re.sub(r"<think>.*?</think>", "", text, flags=re.S)
+    text = re.sub(r"<!--.*?-->|</?(?:details|summary)[^>]*>", "", text, flags=re.S).strip()
+    if m := re.fullmatch(r"```\w*\n(.*?)\n?```", text, re.S):
+        text = m[1].strip()
+    reserved = {h[k].lower() for h in HEADINGS.values() for k in ("transcript", "mine")}
+    title, rows = "", []
+    for ln in text.split("\n"):
+        ln = ln.rstrip()
+        if re.fullmatch(r"\s*([-*_])(\s*\1){2,}", ln):  # una raya separa la transcripción
+            continue
+        if m := re.match(r"(#+)\s+(.*)", ln):
+            name = m[2].replace("**", "").strip(" #")
+            if not title and not any(rows):
+                title = name
+                continue
+            ln = f"{'##' if len(m[1]) <= 2 and name.lower().strip(':') not in reserved else '###'} {name}"
+        ln = re.sub(r"^\s*[*•+-]\s+", "- ", ln)
+        ln = re.sub(r"^(?:- )?\[( ?|x|X)\]\s*", lambda m: f"- [{m[1].strip().lower() or ' '}] ", ln)
+        if ln or (rows and rows[-1]):
+            rows.append(ln)
+    return title.strip("\"'“”"), "\n".join(rows).strip()
+
+
 def safe_filename(title: str) -> str:
     title = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", title).strip().strip(".")
     return re.sub(r"\s+", " ", title)[:80]
@@ -62,6 +87,12 @@ def render(notes: dict, segments: list[dict], meta: dict, lang: str, fmt: str = 
     if meta.get("user_notes"):  # lo que escribió el usuario, tal cual
         sec(h["mine"])
         L += [meta["user_notes"], ""]
+    if notes.get("markdown"):  # formato libre
+        if md and notes["markdown"].startswith("## "):
+            L += [notes["markdown"], ""]
+        else:
+            sec(h["summary"])
+            L += [notes["markdown"] if md else re.sub(r"^#+ (.*)$", r"\1:", notes["markdown"], flags=re.M).replace("**", ""), ""]
     if notes.get("summary") or notes.get("topics"):
         sec(h["summary"])
         if notes.get("summary"):

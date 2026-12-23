@@ -50,6 +50,7 @@ def app(tmp_path, monkeypatch):
     a.window = types.SimpleNamespace(visible=False)
     a.rec = a.session = a.failed = a.writing_since = a.inactive_since = a.progress_pct = None
     a.foreground = 0
+    a.settings = None
     a.notice, a.tray = "", None
     a.processing, a.progress_text, a.auto, a.redoing, a.suppressed = 0, "", False, False, False
     monkeypatch.setattr(a, "_watch_config", lambda: None)
