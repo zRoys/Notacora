@@ -8,7 +8,6 @@
 import os
 import sys
 import winreg
-from ctypes import POINTER, cast
 
 # Orden obligatorio: soundcard inicializa COM al importarse y falla si ya estaba
 # inicializado; comtypes sí tolera que ya lo esté (mismo modo MTA).
@@ -75,8 +74,9 @@ def from_audio_sessions() -> list[str]:
         mic = AudioUtilities.GetMicrophone()
         if mic is None:
             return found
-        mgr = cast(mic.Activate(IAudioSessionManager2._iid_, comtypes.CLSCTX_ALL, None),
-                   POINTER(IAudioSessionManager2))
+        # QueryInterface y no ctypes.cast: cast no suma una referencia, el objeto se libera dos veces y Windows
+        # acaba cerrando la app de golpe, sin dejar nada en el registro.
+        mgr = mic.Activate(IAudioSessionManager2._iid_, comtypes.CLSCTX_ALL, None).QueryInterface(IAudioSessionManager2)
         sessions = mgr.GetSessionEnumerator()
         for i in range(sessions.GetCount()):
             ctl = sessions.GetSession(i).QueryInterface(IAudioSessionControl2)
