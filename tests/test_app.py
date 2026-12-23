@@ -239,3 +239,14 @@ def test_old_shortcuts_take_the_new_name(tmp_path, monkeypatch):
     autostart.rename_old()
     assert autostart.menu_path().read_text() == "menú" and not (tmp_path / "Escriba.lnk").exists()
     assert not autostart.entry_path().exists()  # no activa el arranque a quien no lo tenía
+
+
+def test_worker_answers_in_utf8_whatever_the_system_uses(tmp_path):
+    """En Windows la salida iba en cp1252: con un acento en el título, la nota se guardaba y la app decía que falló."""
+    import json
+    import os
+    import subprocess
+
+    out = subprocess.run([sys.executable, "-m", "escriba.worker", "--redo", str(tmp_path / "x.md"), "general"],
+                         cwd=app_mod.ROOT_DIR, env={**os.environ, "PYTHONIOENCODING": "cp1252"}, stdout=subprocess.PIPE).stdout
+    assert json.loads(out.decode("utf-8"))["reason"] == "La nota no tiene transcripción"

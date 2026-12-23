@@ -246,6 +246,7 @@ def redo(path: Path, template: str) -> dict:
 
 
 def main() -> None:
+    sys.stdout.reconfigure(encoding="utf-8")  # la app lee UTF-8; Windows usaría la codificación del sistema
     yield_cpu()
     try:
         if sys.argv[1] == "--redo":
