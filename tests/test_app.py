@@ -88,6 +88,24 @@ def test_discard_never_touches_a_newer_recording(app, tmp_path, monkeypatch):
     assert new.exists() and not app.rec.stopped
 
 
+@pytest.mark.parametrize("typed", [False, True])
+def test_short_recording_does_not_wait_for_the_note_in_progress(app, monkeypatch, typed):
+    sent = []
+    monkeypatch.setattr(app, "_process", sent.append)
+    app.cfg["min_meeting_seconds"] = 90  # FakeRec dura 60
+    app.app_name, app.template, app.started_at = "Manual", "general", app_mod.dt.datetime.now()
+    app.rec, app.session = FakeRec(), make(app_mod.SESSIONS_DIR, "corta")
+    session = app.session
+    if typed:
+        sessions.write_user_notes(session, "acordar precio")
+    app.stop()
+    assert app.rec is None
+    if typed:  # con apuntes nunca se descarta
+        assert sent == [session] and session.exists()
+    else:
+        assert not sent and not session.exists() and app.notice == "Muy corta: mínimo 90 s"
+
+
 def test_tick_survives_a_failing_event(app):
     done = []
     app.events.put(lambda: 1 / 0)

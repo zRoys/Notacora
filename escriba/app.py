@@ -428,6 +428,13 @@ class App:
         self.notes.reset()  # guarda lo último que se escribió, aún en esta sesión
         self.rec, self.session, self.inactive_since = None, None, None
         duration = rec.stop()
+        minimum = self.cfg["min_meeting_seconds"]
+        if duration < minimum and not sessions.has_user_notes(session):
+            # Sin pasar por el worker: tendría que esperar a que acabe la nota anterior, y parecería colgada.
+            sessions.discard(session)
+            log.info("Grabación descartada: %.1f s, mínimo %s", duration, minimum)
+            self._flash("error", f"Muy corta: mínimo {minimum} s")
+            return
         meta = {"app": self.app_name, "start": self.started_at.isoformat(timespec="seconds"),
                 "duration": round(duration, 1), "status": "pending",
                 "template": self.template}
