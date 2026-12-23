@@ -55,6 +55,8 @@ cd NotesMeeting
 powershell -ExecutionPolicy Bypass -File .\install.ps1
 ```
 
+También hay un instalador normal, `EscribaSetup.exe`, que no necesita Python ni permisos de administrador. Al terminar descarga los modelos (3-8 GB). Se crea con `installer/build.ps1` (requiere Inno Setup 6) o en la pestaña **Actions** → *instalador* de GitHub. Aún no está firmado: Windows mostrará un aviso azul; pulsa **Más información → Ejecutar de todas formas**.
+
 **Linux**
 ```bash
 git clone https://github.com/zRoys/NotesMeeting.git

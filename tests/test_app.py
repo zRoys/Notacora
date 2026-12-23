@@ -204,3 +204,24 @@ def test_closing_the_window_says_where_escriba_is_only_once(app, tmp_path, monke
     app.window_closed()
     app.window_closed()
     assert len(said) == 1 and app_mod.load_ui_state()["pill"] == [10, 20]
+
+
+@pytest.mark.parametrize("busy", [False, True])
+def test_quit_request_closes_the_app_only_when_idle(app, monkeypatch, busy):
+    import socket
+    import threading
+
+    lock = socket.create_server(("127.0.0.1", 0))
+    monkeypatch.setattr(app_mod, "PORT", lock.getsockname()[1])
+    app.rec = FakeRec() if busy else None
+    app.root.quit = lock.close  # al cerrarse la app se libera el puerto
+
+    def serve():
+        conn, _ = lock.accept()
+        with conn:
+            assert conn.recv(16) == b"quit"
+        app.quit()
+
+    threading.Thread(target=serve, daemon=True).start()
+    assert app_mod.ask_to_quit(timeout=4) is not busy
+    lock.close()

@@ -5,6 +5,7 @@
   python -m escriba run         Inicia la app residente (lo usa el arranque automático)
   python -m escriba test        Diagnóstico rápido de audio, detección y modelos
   python -m escriba acceso      Crea el acceso directo en el menú Inicio / de aplicaciones
+  python -m escriba salir       Cierra la app, salvo que esté grabando o creando una nota
   python -m escriba uninstall   Quita el arranque automático (y opcionalmente los datos)
 """
 from __future__ import annotations
@@ -201,8 +202,8 @@ def cmd_setup(args) -> int:
     cfg["notes_dir"] = ask_text("  Carpeta para las notas:", cfg["notes_dir"], args.yes)
     if config.is_cloud_path(cfg["notes_dir"]):
         say("  Aviso: esa carpeta se sincroniza con la nube; las notas saldrán de este equipo.")
-    say("  Modo automático: graba solo al detectar una reunión. Modo manual: no vigila nada y")
-    say("  muestra un botón flotante «Grabar». Se puede cambiar luego (clic derecho en la píldora).")
+    say("  Modo automático: graba solo al detectar una reunión. Modo manual: no vigila")
+    say("  nada y graba cuando pulsas «Grabar». Se puede cambiar luego en Ajustes.")
     cfg["auto_detect"] = ask("  ¿Detectar las reuniones automáticamente?", cfg.get("auto_detect", True), args.yes)
     if IS_LINUX:
         say("  En Linux Teams suele usarse desde el navegador.")
@@ -316,7 +317,7 @@ def cmd_uninstall(args) -> int:
     if ask(f"¿Borrar también modelos, Ollama portátil y configuración ({DATA_DIR})? Las notas NO se borran.", False, args.yes):
         shutil.rmtree(DATA_DIR, ignore_errors=True)
         say("Datos borrados.")
-    say("Si Escriba está corriendo, ciérralo desde el Administrador de tareas / `pkill -f 'escriba run'`.")
+    say("Si Escriba está corriendo, ciérralo con: python -m escriba salir")
     return 0
 
 
@@ -327,6 +328,16 @@ def cmd_shortcut(args) -> int:
     return 0
 
 
+def cmd_quit(args) -> int:
+    from .app import ask_to_quit
+
+    if ask_to_quit():
+        say("Escriba está cerrado.")
+        return 0
+    say("Escriba sigue abierto: está grabando o creando una nota.")
+    return 1
+
+
 def cmd_mode(args) -> int:
     cfg = config.load()
     if args.mode:
@@ -335,7 +346,7 @@ def cmd_mode(args) -> int:
     auto = cfg.get("auto_detect", True)
     say(f"Modo: {'automático' if auto else 'manual'} — " +
         ("graba solo al detectar una reunión." if auto else
-         "no vigila el micrófono; graba solo con el botón flotante «Grabar»."))
+         "no vigila el micrófono; graba solo cuando pulsas «Grabar»."))
     if not args.mode:
         say("Cambiar: python -m escriba modo auto | manual   (o en Ajustes)")
     return 0
@@ -355,7 +366,7 @@ def main() -> int:
     sub = p.add_subparsers(dest="cmd", required=True)
     for name, fn in (("analyze", cmd_analyze), ("setup", cmd_setup), ("run", cmd_run),
                      ("test", cmd_test), ("uninstall", cmd_uninstall), ("modo", cmd_mode),
-                     ("acceso", cmd_shortcut)):
+                     ("acceso", cmd_shortcut), ("salir", cmd_quit)):
         sp = sub.add_parser(name)
         sp.set_defaults(fn=fn)
         if name in ("analyze", "setup"):

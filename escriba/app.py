@@ -605,6 +605,21 @@ def single_instance(show: bool = True) -> socket.socket:
     sys.exit(0)
 
 
+def ask_to_quit(timeout: float = 15) -> bool:
+    """Pide a la app abierta que se cierre (antes de actualizar). False si sigue abierta: está ocupada."""
+    asked, deadline = False, time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            with socket.create_connection(("127.0.0.1", PORT), timeout=2) as c:
+                if not asked:
+                    c.sendall(b"quit")
+                    asked = True
+        except OSError:
+            return True  # ya nadie atiende
+        time.sleep(0.5)
+    return False
+
+
 def listen(lock: socket.socket, app: App) -> None:
     """Atiende a las siguientes veces que se abre Escriba (acceso directo)."""
     while True:
@@ -612,8 +627,11 @@ def listen(lock: socket.socket, app: App) -> None:
             conn, _ = lock.accept()
             with conn:
                 conn.settimeout(2)
-                if conn.recv(16) == b"show":
-                    app.events.put(app.window.show)
+                message = conn.recv(16)
+                if message == b"show":
+                    app.events.put(lambda: app.window.show())
+                elif message == b"quit":
+                    app.events.put(app.quit)  # no hace nada si está grabando o procesando
         except socket.timeout:
             continue
         except OSError:
