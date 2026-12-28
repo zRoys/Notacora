@@ -88,9 +88,11 @@ def _build(name: str, hw: Hardware, reasons: list[str]) -> Profile:
     p = PROFILES[name]
     threads = 0 if name.startswith("gpu") else min(hw.physical_cores, 8)
     whisper = {**p["whisper"], "cpu_threads": threads}
-    if whisper["device"] == "cpu" and whisper["model"] == "large-v3-turbo" and _speed_factor(hw) < 0.9:
-        whisper["model"] = "small"  # CPU de menos de ~6 núcleos: turbo sería demasiado lento
-        reasons = reasons + ["CPU con pocos núcleos: Whisper small en vez de turbo (más rápido, algo menos preciso)"]
+    # Los núcleos de un portátil engañan: muchos son de bajo consumo y todos bajan de velocidad al calentarse.
+    if whisper["device"] == "cpu" and whisper["model"] == "large-v3-turbo" and (hw.is_laptop or _speed_factor(hw) < 0.9):
+        whisper["model"] = "small"
+        why = "Portátil sin GPU NVIDIA" if hw.is_laptop else "CPU con pocos núcleos"
+        reasons = reasons + [f"{why}: Whisper small en vez de turbo (más rápido, algo menos preciso)"]
     return Profile(name=name, label=p["label"], whisper=whisper,
                    llm_model=p["llm"], fallback_model=p["fallback"], num_ctx=p["ctx"], reasons=reasons,
                    speed_factor=_speed_factor(hw), gpu=name.startswith("gpu"))

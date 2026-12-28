@@ -47,6 +47,45 @@ def test_times_continue_across_chunks(tmp_path, monkeypatch):
     assert lang == "es" and len(starts) >= 3 and starts == sorted(starts) and starts[1] > 4
 
 
+def _slow_whisper(monkeypatch, tmp_path, missing=()):
+    """Cada segmento dura 10 s de audio y cuesta 40 s con turbo o 1 s con los demás."""
+    np.full(SR * 100, 8000, dtype="<i2").tofile(tmp_path / "a.pcm")
+    clock, loaded = [0.0], []
+
+    def load(cfg):
+        if cfg["model"] in missing:
+            raise OSError("sin internet")
+        loaded.append(cfg["model"])
+
+        def transcribe(audio, **kw):
+            assert kw["temperature"] == 0.0
+
+            def segments():
+                for i in range(audio.size // (SR * 10)):
+                    clock[0] += 40 if cfg["model"] == "large-v3-turbo" else 1
+                    yield SimpleNamespace(start=i * 10.0, end=i * 10.0 + 10, text=f"frase {cfg['model']}",
+                                          no_speech_prob=0, avg_logprob=0, compression_ratio=1)
+            return segments(), SimpleNamespace(language="es", language_probability=0.9)
+        return SimpleNamespace(transcribe=transcribe)
+
+    monkeypatch.setattr(tr, "load_model", load)
+    monkeypatch.setattr(tr, "time", SimpleNamespace(monotonic=lambda: clock[0], time=lambda: clock[0]))
+    segments, _, metrics = tr.transcribe([("me", tmp_path / "a.pcm")], {"device": "cpu", "model": "large-v3-turbo"})
+    assert [s["start"] for s in segments] == [i * 10.0 for i in range(10)]  # ni huecos ni repeticiones
+    return loaded, metrics["model"], [s["text"].split()[1] for s in segments]
+
+
+def test_slow_model_is_replaced_without_losing_text(tmp_path, monkeypatch):
+    loaded, final, texts = _slow_whisper(monkeypatch, tmp_path)
+    assert loaded == ["large-v3-turbo", "small"] and final == "small"
+    assert texts == ["large-v3-turbo"] * 2 + ["small"] * 8
+
+
+def test_slow_model_goes_on_if_the_lighter_one_is_missing(tmp_path, monkeypatch):
+    loaded, final, texts = _slow_whisper(monkeypatch, tmp_path, missing=("small",))
+    assert loaded == ["large-v3-turbo"] * 2 and final == "large-v3-turbo" and set(texts) == {"large-v3-turbo"}
+
+
 @pytest.mark.parametrize("free, expected", [(4.0, ["qwen3.5:2b", "qwen3.5:0.8b"]), (2.0, ["qwen3.5:0.8b"])])
 def test_uses_the_model_that_fits(monkeypatch, free, expected):
     monkeypatch.setattr(worker, "free_gb", lambda: free)

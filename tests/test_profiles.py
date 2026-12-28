@@ -47,6 +47,8 @@ def test_whisper_model_by_cpu_power():
     assert choose(hw(ram=16, cores=6)).whisper["model"] == "large-v3-turbo"
     assert choose(hw(ram=16, cores=4, laptop=True)).whisper["model"] == "small"
     assert choose(hw(ram=8, cores=10)).whisper["model"] == "small"
+    # i7-1355U: 10 núcleos, pero 8 son de bajo consumo
+    assert choose(hw(ram=16, cores=10, laptop=True)).whisper["model"] == "small"
 
 
 def test_cpu_only_ignores_gpu():

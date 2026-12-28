@@ -60,7 +60,7 @@ def free_gb() -> float:
     return psutil.virtual_memory().available / 1024**3
 
 
-def wait_for_memory(need_gb: float, minutes: float = 5) -> bool:
+def wait_for_memory(need_gb: float, minutes: float = 1) -> bool:
     """Espera a que haya memoria libre. Pasado el tiempo se intenta igualmente; el audio ya está guardado."""
     deadline = time.monotonic() + minutes * 60
     while free_gb() < need_gb:

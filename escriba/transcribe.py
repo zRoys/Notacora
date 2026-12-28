@@ -109,6 +109,68 @@ def load_model(wcfg: dict):
                         cpu_threads=int(wcfg.get("cpu_threads") or 0), download_root=str(MODELS_DIR))
 
 
+# Si el equipo no da abasto se sigue con un modelo más ligero, sin perder lo ya transcrito.
+LIGHTER = {"large-v3-turbo": "small", "small": "base"}
+SLOW_RTF = 0.25  # segundos de cómputo por segundo de audio: 1 h con las dos pistas llenas serían 30 min
+TRIAL_SECONDS = 60  # cómputo mínimo antes de juzgar la velocidad
+
+
+class _Transcriber:
+    """Un modelo cargado que mide su velocidad y, en CPU, se cambia por otro más ligero si va muy lento."""
+
+    def __init__(self, cfg: dict):
+        self.cfg, self.model = cfg, load_model(cfg)
+        self.can_step_down = cfg["device"] == "cpu"
+        self._reset()
+
+    def _reset(self) -> None:
+        self.spent = self.covered = 0.0
+
+    def _too_slow(self) -> bool:
+        return (self.can_step_down and self.cfg["model"] in LIGHTER and self.spent >= TRIAL_SECONDS
+                and self.spent > SLOW_RTF * self.covered)
+
+    def _step_down(self) -> None:
+        lighter = {**self.cfg, "model": LIGHTER[self.cfg["model"]]}
+        log.warning("%s va muy lento (%.2f s por segundo de audio): se sigue con %s",
+                    self.cfg["model"], self.spent / max(self.covered, 1), lighter["model"])
+        self.model = None  # antes de cargar el otro: los dos a la vez podrían no caber
+        gc.collect()
+        try:
+            self.model, self.cfg = load_model(lighter), lighter
+        except Exception:  # noqa: BLE001  (sin descargar y sin internet)
+            log.exception("No se pudo cargar %s; se sigue con %s", lighter["model"], self.cfg["model"])
+            self.can_step_down = False
+            self.model = load_model(self.cfg)
+        self._reset()
+
+    def segments(self, audio: np.ndarray, language: str | None):
+        """Segmentos de `audio` con (inicio, fin, segmento, info)."""
+        at = 0.0
+        while True:
+            t0, last = time.monotonic(), 0.0
+            # temperature=0: por defecto Whisper repite hasta 6 veces cada tramo difícil (eco, ruido, voces encima).
+            # Tarda varias veces más y casi siempre acaba en texto que `looks_hallucinated` descarta.
+            segs, info = self.model.transcribe(audio[int(at * SAMPLE_RATE):], language=language, vad_filter=True,
+                                               beam_size=int(self.cfg.get("beam_size", 1)), temperature=0.0,
+                                               condition_on_previous_text=False)
+            for s in segs:
+                now = time.monotonic()
+                self.spent += now - t0
+                self.covered += max(0.0, s.end - last)
+                t0, last = now, max(last, s.end)
+                yield at + s.start, at + s.end, s, info
+                if self._too_slow():
+                    break
+            else:
+                return
+            del segs
+            self._step_down()
+            at += last
+            if audio.size - int(at * SAMPLE_RATE) < SAMPLE_RATE:
+                return
+
+
 def transcribe(tracks: list[tuple[str, Path]], wcfg: dict, progress=None) -> tuple[list[dict], str | None, dict]:
     """tracks: [(hablante, archivo PCM)]. Devuelve (segmentos, idioma, métricas).
     Si la GPU falla, reintenta en CPU con el modelo `small`."""
@@ -118,38 +180,35 @@ def transcribe(tracks: list[tuple[str, Path]], wcfg: dict, progress=None) -> tup
     audio_s = sum(_samples(p) for _, p in tracks) / SAMPLE_RATE
     last = None
     for cfg in attempts:
-        model = None
+        whisper = None
         try:
             t0 = time.time()
-            model = load_model(cfg)
+            whisper = _Transcriber(cfg)
             out, lang, done = [], wcfg.get("language"), 0.0
             # Primero la pista con más audio: su idioma se fija para la otra.
             for who, path in sorted(tracks, key=lambda t: -_samples(t[1])):
                 for at, audio in read_chunks(path):
                     if audio.size < SAMPLE_RATE or float(np.abs(audio).max()) < 1e-3:
                         continue
-                    segs, info = model.transcribe(audio, language=lang, vad_filter=True,
-                                                  beam_size=int(cfg.get("beam_size", 1)),
-                                                  condition_on_previous_text=False)
-                    kept = 0
-                    for s in segs:
+                    kept, info = 0, None
+                    for start, end, s, info in whisper.segments(audio, lang):
                         if s.text.strip() and not looks_hallucinated(s):
-                            out.append({"start": at + s.start, "end": at + s.end, "who": who, "text": s.text.strip()})
+                            out.append({"start": at + start, "end": at + end, "who": who, "text": s.text.strip()})
                             kept += 1
                         if progress:
-                            progress(min(99, int(100 * (done + at + s.end) / max(audio_s, 1))))
+                            progress(min(99, int(100 * (done + at + end) / max(audio_s, 1))))
                     # Solo fija el idioma una parte con voz de verdad
                     if lang is None and kept and info.language_probability > 0.5:
                         lang = info.language
                 done += _samples(path) / SAMPLE_RATE
             secs = time.time() - t0
-            metrics = {"device": cfg["device"], "model": cfg["model"], "audio_s": round(audio_s, 1),
+            metrics = {"device": cfg["device"], "model": whisper.cfg["model"], "audio_s": round(audio_s, 1),
                        "whisper_s": round(secs, 1), "rtf": round(secs / max(audio_s, 1), 3)}
             return out, lang, metrics
         except Exception as e:  # noqa: BLE001
             last = e
             log.exception("Whisper falló con %s/%s", cfg["device"], cfg["model"])
         finally:
-            del model
+            del whisper
             gc.collect()
     raise RuntimeError(f"No se pudo transcribir: {last}")

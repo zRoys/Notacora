@@ -137,7 +137,7 @@ flowchart LR
 
 - **Detección.** En Windows combina las sesiones de captura activas del motor de audio (`IAudioSessionManager2`) con el registro de privacidad del micrófono, que cubre al Teams nuevo. En Linux lee los flujos de captura de PulseAudio/PipeWire (`pactl`).
 - **Notas.** El LLM recibe un prompt de "asistente experto en actas" y un **esquema JSON** que Ollama obliga a respetar, algo clave con modelos pequeños. Las reuniones largas se resumen por partes y luego se unen.
-- **Poca memoria.** El audio se transcribe por partes de 10 minutos y con prioridad baja, para no trabar el equipo. Si el modelo de notas no cabe en la memoria libre se usa el de respaldo, y si tampoco cabe se espera hasta 5 minutos. Puedes rehacer el resumen después, con más memoria libre.
+- **Poca memoria.** El audio se transcribe por partes de 10 minutos y con prioridad baja, para no trabar el equipo. Si el modelo de notas no cabe en la memoria libre se usa el de respaldo, y si tampoco cabe se espera hasta 1 minuto. Si Whisper va muy lento en la CPU, la transcripción sigue con un modelo más ligero. Puedes rehacer el resumen después, con más memoria libre.
 - **Limpieza.** Se descartan las frases que Whisper inventa en los silencios ("¡Suscríbete!", "Gracias por ver el video"…).
 
 ## 📊 Perfiles según tu equipo
@@ -150,7 +150,7 @@ flowchart LR
 | `gpu-basico` | NVIDIA 4-6 GB | large-v3-turbo (GPU) | gemma3:4b (qwen3.5:2b) | ~3 min |
 | `gpu` | NVIDIA 8 GB+ | large-v3-turbo (GPU) | gemma3:4b (qwen3.5:2b) | ~1 min |
 
-<sub>* `cpu-equilibrado` está medido de punta a punta en un Core i5-11400F (6 núcleos) sin GPU. Los demás se estimaron con las velocidades medidas de cada modelo en ese equipo y en una RTX 4070. Con `--benchmark` el instalador mide tu equipo y ajusta el perfil. ** Con menos de ~6 núcleos se usa `small`.</sub>
+<sub>* `cpu-equilibrado` está medido de punta a punta en un Core i5-11400F (6 núcleos) sin GPU. Los demás se estimaron con las velocidades medidas de cada modelo en ese equipo y en una RTX 4070. Con `--benchmark` el instalador mide tu equipo y ajusta el perfil. ** En portátiles, o con menos de ~6 núcleos, se usa `small`.</sub>
 
 <details>
 <summary><b>🏆 Cómo se eligieron los modelos (benchmark)</b></summary>

@@ -165,11 +165,14 @@ def _pull_models(lcfg: dict, models: list[str]) -> None:
 
 
 def _download_whisper(wcfg: dict) -> None:
-    from .transcribe import load_model
+    from .transcribe import LIGHTER, load_model
 
-    say(f"  Whisper {wcfg['model']} ({wcfg['device']})…")
-    model = load_model(wcfg)
-    del model
+    models = [wcfg["model"]]
+    if wcfg["device"] == "cpu" and wcfg["model"] in LIGHTER:  # por si al transcribir resulta demasiado lento
+        models.append(LIGHTER[wcfg["model"]])
+    for name in models:
+        say(f"  Whisper {name} ({wcfg['device']})…")
+        load_model({**wcfg, "model": name})
 
 
 def cmd_setup(args) -> int:
